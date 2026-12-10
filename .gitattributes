@@ -1,0 +1,7 @@
+# Keep LF everywhere: scripts run inside Linux containers and CI, and a Windows
+# checkout with CRLF breaks bash (`set: pipefail: invalid option name`).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.pdf binary
