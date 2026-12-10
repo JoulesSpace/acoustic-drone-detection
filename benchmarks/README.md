@@ -31,6 +31,7 @@ Run any via the dev container, e.g.
 | `pareto` | **speed↔accuracy frontier** + hardware-tier assignment | `pareto.py` → pareto.png |
 | `ratesweep` | accuracy vs **sample rate** {8k-44.1k} and **bit depth** {4-16} | `ratesweep.py` → ratesweep.png |
 | `robust` | does training-time **augmentation** narrow the cross-dataset gap | - (JSON) |
+| `range-study` (in `crates/drone-range`) | **detection range**: Pd vs distance per environment / hardware tier / detector, plus range levers; reads the `snr_*/` sweep below | - (JSON `range_study.json`, schema in [`docs/detection-range.md`](../docs/detection-range.md)) |
 
 Robustness SNR sweep: `bench --snr <dB> --out-dir results/snr_<dB>` for several
 levels, then `robustness.py` → robustness_{roc,f1}.png.

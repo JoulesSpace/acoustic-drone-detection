@@ -22,6 +22,11 @@ follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
   fusion.
 - **Range** (`drone-range`): distance estimation with an air-absorption tilt
   feature (`no_std` core).
+- **Detection range** (`drone-range::link_budget`, `range-study`): a `no_std`
+  acoustic link budget (ISO 9613-1 absorption, ambient / self / wind noise,
+  geometry-based array gain) that turns measured `Pd(SNR)` curves into
+  detection probability vs distance per environment and hardware tier, with
+  quantified range levers. Write-up: `docs/detection-range.md`.
 - **Blind source separation** (`drone-bss`): FastICA for multi-UAV / ego-noise,
   with detection-rescue on masked scenes.
 - **Edge** (`drone-edge`, `drone-firmware`, `drone-mobile`, `drone-live`):

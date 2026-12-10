@@ -77,7 +77,8 @@ crates/
   drone-id/        multiclass drone-type recognition
   drone-vendor/    multi-brand / vendor recognition
   drone-freq/      blade-pass frequency / RPM estimation
-  drone-range/     distance estimation (no_std core)
+  drone-range/     distance estimation + detection-range link budget (no_std core);
+                   bins range-bench, range-study (see docs/detection-range.md)
   drone-bss/       blind source separation (FastICA) for multi-UAV / ego-noise
   drone-cnn/       upstream mel-CNN baseline (candle) for the honest head-to-head
   drone-edge/      no_std training-free detector (cross-builds to riscv32imc)
@@ -92,6 +93,7 @@ Makefile           convenience wrappers over docker compose (build/check/bench/.
 scripts/           checks, dataset download, folderinfo + firmware build, infographic
 benchmarks/        results (JSON, gitignored) + matplotlib plots + MODEL_CARDS.md
 assets/            generated infographic (signal_chain.png)
+docs/              long-form write-ups (detection-range.md: how far can a drone be heard)
 data/              datasets - git-ignored contents (.gitkeep + .folderinfo tracked)
 workspace/         gitignored scratch for cloning/inspecting upstream repos
 agent-memory/      tracked agent memory; see agent-memory/MEMORY.md
