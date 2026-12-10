@@ -18,7 +18,8 @@ Full write-up and numbers: `docs/detection-range.md`; code: `drone_range::link_b
 - `10 log N` array gain is wrong for compact arrays in diffuse noise; compute it from the geometry (8 mics at
   15 cm gain far less than 9 dB). Arrays need metre-scale spacing to help much.
 - Wind on a bare capsule ruins range; a furry windscreen is worth up to 14x in a breeze.
-- Known issue: `drone-range/src/sim.rs` sets `ALPHA_REF_NP_PER_M` about 20x above ISO 9613-1 at 1 kHz, so
-  `range-bench` results overstate absorption; fix pending.
+- Fixed 2026-12-10: the clip simulator (`sim.rs`, used by `range-bench`) had an `f^2` absorption constant about
+  20x above ISO 9613-1 at 1 kHz; it now uses the same ISO 9613-1 model as the link budget. The spectral-tilt
+  range cue is therefore much weaker than older `range-bench` runs suggested; rerun before quoting them.
 - Validation needs a FIELD_PROTOCOL session at 5 / 15 / 30 / 60 / 100 m with ambient level, source level at 5 m
   and wind speed, scored with `fieldeval`.
