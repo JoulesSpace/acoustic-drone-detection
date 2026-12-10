@@ -11,11 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust toolchain (stable + rustfmt/clippy + riscv target)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup component add rustfmt clippy
-          rustup target add riscv32imc-unknown-none-elf
+      # cpal (drone-live) needs the ALSA headers to build on Linux, as in docker/Dockerfile.dev
+      - name: Install system packages (ALSA headers for drone-live)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+
+      # rust-toolchain.toml pins the same Rust as docker/Dockerfile.dev, so a new stable
+      # release cannot break `clippy -D warnings` without a code change
+      - name: Install Rust toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
 
       - name: Cache cargo registry and git
         uses: actions/cache@v4
@@ -23,7 +26,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', '**/Cargo.toml') }}
           restore-keys: ${{ runner.os }}-cargo-
 
       - name: Check suite (folderinfo lint, fmt, clippy -D warnings, tests, no_std + riscv builds)

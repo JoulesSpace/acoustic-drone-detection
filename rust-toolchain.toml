@@ -1,0 +1,7 @@
+# Same Rust as docker/Dockerfile.dev (rust:1.92), so CI, Docker and local builds agree.
+# Bump both together; a new stable can add clippy lints that fail `-D warnings`.
+[toolchain]
+channel = "1.92.0"
+components = ["rustfmt", "clippy"]
+targets = ["riscv32imc-unknown-none-elf"]
+profile = "minimal"
