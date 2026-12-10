@@ -23,6 +23,13 @@ name = "range-bench"
 path = "src/bin/range-bench.rs"
 required-features = ["std"]
 
+# Detection-range link budget (Pd vs distance per environment / hardware /
+# detector); reads drone-bench SNR-sweep JSON when present.
+[[bin]]
+name = "range-study"
+path = "src/bin/range-study.rs"
+required-features = ["std"]
+
 [dependencies]
 # FFT/feature core. Reused transitively (pinned microfft/libm) and named
 # directly for the spectral-feature math.

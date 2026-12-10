@@ -1,1 +1,1 @@
-range-bench: physics-range-simulator benchmark for acoustic distance estimation (MAE/per-bin/ablation, JSON)
+host binaries: range-bench (distance-estimation benchmark on the physics range simulator) and range-study (detection-range link budget, JSON)
