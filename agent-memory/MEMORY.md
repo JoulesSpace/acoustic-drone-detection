@@ -8,6 +8,7 @@ How this store is organized and maintained: [README.md](README.md).
 
 ## 🔭 Start here
 - [Latest handoff - evidence wave (v0.5)](handoffs/2026-06-02-evidence-wave.md) - decisive head-to-head vs upstream SOTA
+- [Detection range](notes/detection-range.md) - link-budget answer to issue #1: 25-50 m rural, detector and noise dominate, 10 log N is wrong
 - [Multi-task architecture](notes/architecture.md) - the big-picture map
 - [Suite results](notes/suite-results.md) - all heads' numbers
 - [⚠ Honest limitations](notes/honest-limitations.md) - read before quoting numbers (leakage, untested confounders, no live/edge yet)
