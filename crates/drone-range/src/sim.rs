@@ -9,25 +9,17 @@
 //!    per distance doubling. Implemented as an amplitude factor
 //!    `r_ref / r` (so at `r = r_ref` the source is at unit level).
 //!
-//! 2. **Frequency-dependent air absorption.** Atmospheric absorption attenuates
-//!    each frequency by `exp(-alpha(f) * r)` nepers, where the absorption
-//!    coefficient grows roughly with the square of frequency. We use a simple,
-//!    documented model
+//! 2. **Frequency-dependent air absorption.** Each harmonic is attenuated by
+//!    `exp(-alpha(f) * r)` (amplitude, `alpha` in nepers/m), with `alpha(f)`
+//!    taken from the ISO 9613-1:1993 pure-tone model in
+//!    [`crate::link_budget::Atmosphere`] (default 15 degC, 70 % RH, 101.325 kPa).
+//!    That is about 0.005 dB/m at 1 kHz and about 0.03 dB/m at 4 kHz: a few dB
+//!    over 100 m for the high harmonics, almost nothing for the fundamental.
 //!
-//!    ```text
-//!    alpha(f) = ALPHA_REF_NP_PER_M * (f / F_REF_HZ)^2          [nepers / metre]
-//!    ```
-//!
-//!    with `ALPHA_REF_NP_PER_M` calibrated so that at `F_REF_HZ` the loss is a
-//!    realistic ~0.1 dB/m (a few dB at 4 kHz over ~100 m, the right order of
-//!    magnitude for mid-humidity air). This `f^2` law is the standard
-//!    classical-absorption term; it deliberately omits the
-//!    relaxation/humidity peaks of the full ISO 9613-1 model, which is fine for
-//!    a controlled tilt cue (see the crate-level honesty notes).
-//!
-//!    **This is the range-specific cue:** the `f^2` weighting means high
-//!    harmonics fade faster than low ones, tilting the spectrum darker with
-//!    range in a way a pure level change cannot reproduce.
+//!    **This is the range-specific cue:** high harmonics fade faster than low
+//!    ones, tilting the spectrum darker with range in a way a pure level change
+//!    cannot reproduce. In real air the tilt is weak at the ranges where a
+//!    small drone is audible at all, so it is a subtle cue, not a strong one.
 //!
 //! 3. **Additive ambient noise at a fixed absolute level.** The microphone's
 //!    ambient floor does not change with range, so as the (spread + absorbed)
@@ -42,21 +34,15 @@ use alloc::vec::Vec;
 
 use libm::{cosf, expf, logf, powf, sinf, sqrtf};
 
+use crate::link_budget::Atmosphere;
+
 /// Reference distance (metres) at which the spherical-spreading factor is unity.
 ///
 /// Choosing `1 m` makes the spreading factor simply `1 / r` for `r >= 1 m`.
 pub const R_REF_M: f32 = 1.0;
 
-/// Reference frequency (Hz) for the air-absorption law.
-pub const F_REF_HZ: f32 = 1_000.0;
-
-/// Absorption coefficient at [`F_REF_HZ`], in **nepers per metre**.
-///
-/// `0.0115 Np/m` is `~0.1 dB/m` at 1 kHz (1 Np = 8.686 dB). Combined with the
-/// `f^2` law this gives `~1.6 dB/m` at 4 kHz, so over 100 m a 4 kHz harmonic is
-/// attenuated far more than a 200 Hz fundamental - a strong, range-monotone
-/// tilt. The order of magnitude matches mid-humidity classical absorption.
-pub const ALPHA_REF_NP_PER_M: f32 = 0.0115;
+/// Decibels per neper for amplitude: `20 log10(e)`.
+const DB_PER_NEPER: f64 = 8.685_889_6;
 
 /// A synthetic drone-like harmonic source (the clean, at-reference signal).
 #[derive(Debug, Clone)]
@@ -89,30 +75,40 @@ impl Default for SourceConfig {
     }
 }
 
-/// The air-absorption model: `alpha(f) = alpha_ref * (f / f_ref)^2` nepers/m.
+/// The air-absorption model: ISO 9613-1 pure-tone absorption for a given
+/// atmosphere, times a `scale` factor (1.0 = physical air, 0.0 = no absorption,
+/// useful to isolate spherical spreading in tests and ablations).
 #[derive(Debug, Clone, Copy)]
 pub struct AbsorptionModel {
-    /// Absorption coefficient at [`AbsorptionModel::f_ref_hz`], nepers/metre.
-    pub alpha_ref_np_per_m: f32,
-    /// Reference frequency, Hz.
-    pub f_ref_hz: f32,
+    /// Temperature, humidity and pressure fed to ISO 9613-1.
+    pub atmosphere: Atmosphere,
+    /// Multiplier on the ISO coefficient; 1.0 for physical air.
+    pub scale: f32,
 }
 
 impl Default for AbsorptionModel {
     fn default() -> Self {
         Self {
-            alpha_ref_np_per_m: ALPHA_REF_NP_PER_M,
-            f_ref_hz: F_REF_HZ,
+            atmosphere: Atmosphere::default(),
+            scale: 1.0,
         }
     }
 }
 
 impl AbsorptionModel {
-    /// Absorption coefficient at frequency `f_hz`, in nepers/metre.
+    /// No absorption at all (spreading and noise only).
+    pub fn none() -> Self {
+        Self {
+            scale: 0.0,
+            ..Self::default()
+        }
+    }
+
+    /// Amplitude absorption coefficient at frequency `f_hz`, in nepers/metre.
     #[inline]
     pub fn alpha(&self, f_hz: f32) -> f32 {
-        let ratio = f_hz / self.f_ref_hz;
-        self.alpha_ref_np_per_m * ratio * ratio
+        let db_per_m = self.atmosphere.alpha_db_per_m(f_hz as f64);
+        self.scale * (db_per_m / DB_PER_NEPER) as f32
     }
 
     /// Multiplicative amplitude factor for a tone of frequency `f_hz` after
@@ -291,10 +287,7 @@ mod tests {
     fn spreading_is_minus_six_db_per_doubling() {
         // Disable absorption so we isolate spreading; compare signal power.
         let src = SourceConfig::default();
-        let no_abs = AbsorptionModel {
-            alpha_ref_np_per_m: 0.0,
-            f_ref_hz: 1000.0,
-        };
+        let no_abs = AbsorptionModel::none();
         let p1 = signal_power(
             &src,
             &RangeSimConfig {
@@ -322,10 +315,14 @@ mod tests {
         let lo = m.transmission(200.0, 100.0);
         let hi = m.transmission(4000.0, 100.0);
         assert!(hi < lo, "hi {hi} should be < lo {lo}");
-        // High freq should be attenuated by a large factor over 100 m.
-        assert!(hi < 0.5, "4 kHz over 100 m should lose >half: {hi}");
-        // Low freq barely touched.
-        assert!(lo > 0.9, "200 Hz over 100 m should be near 1: {lo}");
+        // ISO 9613-1 at 15 degC / 70 % RH: about 3 dB over 100 m at 4 kHz.
+        let hi_db = -20.0 * libm::log10f(hi);
+        assert!(
+            (1.5..5.0).contains(&hi_db),
+            "4 kHz over 100 m loses {hi_db} dB"
+        );
+        // Low freq barely touched (well under 0.5 dB).
+        assert!(lo > 0.95, "200 Hz over 100 m should be near 1: {lo}");
     }
 
     #[test]
@@ -337,11 +334,21 @@ mod tests {
     }
 
     #[test]
-    fn alpha_is_quadratic_in_frequency() {
+    fn alpha_matches_iso_9613_magnitude_at_1khz() {
+        // Regression guard: the old f^2 constant gave ~0.1 dB/m at 1 kHz, about
+        // 20x the ISO 9613-1 value (~0.005 dB/m at 15-20 degC, 70 % RH).
         let m = AbsorptionModel::default();
-        // Doubling f should quadruple alpha.
+        let db_per_m = m.alpha(1000.0) * 8.685_89;
+        assert!((0.003..0.008).contains(&db_per_m), "1 kHz: {db_per_m} dB/m");
+        // Rises with frequency, but slower than f^2 above the relaxation range.
         let a1 = m.alpha(1000.0);
-        let a2 = m.alpha(2000.0);
-        assert!((a2 / a1 - 4.0).abs() < 1e-4);
+        let a4 = m.alpha(4000.0);
+        assert!(a4 > a1 && a4 / a1 < 16.0, "ratio {}", a4 / a1);
+    }
+
+    #[test]
+    fn zero_scale_disables_absorption() {
+        let m = AbsorptionModel::none();
+        assert_eq!(m.transmission(4000.0, 500.0), 1.0);
     }
 }
