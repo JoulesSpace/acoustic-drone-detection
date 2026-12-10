@@ -27,6 +27,13 @@
 //!    thing can be validated without distance-labeled recordings, analogous to
 //!    how `drone-doa` is simulation-validated.
 //!
+//! Separately, [`link_budget`] answers a different question: not "how far
+//! away is it?" but "how far away can we *detect* it at all?". It is a
+//! band-resolved acoustic link budget (source level, spreading, ISO 9613-1
+//! absorption, ambient / self / wind noise, array gain) that turns a
+//! detector's `Pd(SNR)` curve into detection probability vs distance; the
+//! `range-study` binary sweeps it over environments and hardware tiers.
+//!
 //! The estimation core is deliberately `no_std`-friendly (all float math goes
 //! through [`libm`]) so it can lower onto the same edge targets as `drone-dsp`.
 //! The simulator's noise generator is `std`-free too; only the `range-bench`
@@ -39,6 +46,7 @@ extern crate alloc;
 
 pub mod classify;
 pub mod features;
+pub mod link_budget;
 pub mod regress;
 pub mod sim;
 
