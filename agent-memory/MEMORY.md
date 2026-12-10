@@ -29,6 +29,7 @@ How this store is organized and maintained: [README.md](README.md).
 - [Synthetic scores lie; validate on real data](insights/synth-vs-real-generalization.md) - HPS 0.972 synth → 0.082 real
 - [Commit before dispatching tree-mutating agents](insights/commit-before-dispatching-tree-mutating-agents.md) - agent git-revert clobbered uncommitted work
 - [Integration gotchas for agent-built crates](insights/agent-crate-integration-gotchas.md) - stray benchmarks/, check.sh, clap negatives
+- [CI needs ALSA headers and a pinned toolchain](insights/ci-alsa-and-pinned-toolchain.md) - why CI failed while Docker passed; bump `rust-toolchain.toml` with the Dockerfiles
 - [DADS is a merge superset](insights/dads-is-a-merge-superset.md) - held-out tests must avoid its members (Al-Emadi/ESC-50/DREGON)
 
 ## 📚 Reference (external research)
