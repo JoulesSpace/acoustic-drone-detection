@@ -14,7 +14,7 @@ repository = "https://github.com/JoulesSpace/acoustic-drone-detection"
 
 [features]
 default = ["std"]
-std = ["drone-dsp/std", "dep:serde", "dep:serde_json", "dep:clap"]
+std = ["dep:serde", "dep:serde_json", "dep:clap"]
 
 [[bin]]
 name = "doa-bench"
@@ -22,9 +22,8 @@ path = "src/bin/doa-bench.rs"
 required-features = ["std"]
 
 [dependencies]
-# FFT/feature core. We reuse its pinned `microfft`/`libm` versions transitively
-# but also name them directly for the GCC-PHAT cross-spectrum and float math.
-drone-dsp = { path = "../drone-dsp", default-features = false }
+# FFT and float math for the GCC-PHAT cross-spectrum, the same `microfft`/`libm`
+# versions `drone-dsp` pins, so both lower onto the same edge targets.
 microfft = "0.6"
 libm = "0.2"
 

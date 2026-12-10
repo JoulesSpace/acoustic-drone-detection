@@ -115,19 +115,10 @@ name = "drone-doa"
 version = "0.1.0"
 dependencies = [
  "clap",
- "drone-dsp",
  "libm",
  "microfft",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "drone-dsp"
-version = "0.1.0"
-dependencies = [
- "libm",
- "microfft",
 ]
 
 [[package]]
