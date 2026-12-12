@@ -1,0 +1,11 @@
+# Pinned deps for the `embed` compose service (docker/Dockerfile.embed).
+# torch / torchaudio come from the CUDA 12.8 wheel index (Blackwell sm_120
+# needs cu128 or newer); the Dockerfile installs them, not this file.
+numpy==2.1.3
+scipy==1.14.1
+soundfile==0.12.1
+scikit-learn==1.5.2
+librosa==0.10.2.post1
+torchlibrosa==0.1.0
+transformers==4.46.3
+huggingface_hub==0.26.5

@@ -1,5 +1,5 @@
 //! Multiclass dataset wiring: build a labelled set from class folders (real
-//! Al-Emadi data) or from a deterministic synthetic generator, plus a
+//! recordings) or from a deterministic synthetic generator, plus a
 //! K-class-stratified train/test split.
 //!
 //! Reuses [`drone_bench::dataset::Sample`] as the clip type and its CSV loader /
@@ -25,7 +25,7 @@ impl MultiDataset {
         self.class_names.len()
     }
 
-    /// Load the Al-Emadi `Multiclass_Drone_Audio/` layout: each immediate
+    /// Load a class-folder layout (`<dir>/<class>/*.wav`): each immediate
     /// subdirectory is a class, its `*.wav` files are the clips. Subfolders are
     /// sorted by name so class ids are deterministic. `max_per_class` caps the
     /// number of clips drawn from each class (keeps the heavily-skewed

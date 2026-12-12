@@ -299,8 +299,9 @@ fn reference_detectors(fpr_strict: f64, fpr_cue: f64) -> Vec<Detector> {
             fpr: fpr_strict,
             note: "logistic in white-noise-equivalent SNR, half-ceiling at -8 dB (where the \
                    synthetic drone-bench sweep's detectors reach Pd 0.5 at 5 % FPR), width 3 dB, \
-                   ceiling 0.72 = recall of the best ranker (hps) on 32 UNSEEN drone models at a \
-                   calibrated threshold (heldout32). Stand-alone alarm, low false-alarm budget."
+                   ceiling 0.72 = assumed recall ceiling of a stand-alone detector on unseen \
+                   drone models at a calibrated threshold. Stand-alone alarm, low false-alarm \
+                   budget."
                 .into(),
             points: sample(-8.0, 3.0, 0.72),
         },
@@ -311,7 +312,7 @@ fn reference_detectors(fpr_strict: f64, fpr_cue: f64) -> Vec<Detector> {
             note: "logistic in white-noise-equivalent SNR, half-ceiling at -12 dB (synthetic \
                    sweep's detectors reach Pd 0.5 near -10..-15 dB at 20 % FPR; on DADS the \
                    learned/cepstral ones keep ROC-AUC > 0.95 at -10 dB), width 3 dB, ceiling \
-                   0.87 = recall of the recall-first sentry ensemble on unseen drones. Tier-0 \
+                   0.87 = assumed recall ceiling of a recall-first ensemble on unseen drones. Tier-0 \
                    cue: higher false-alarm rate, confirmed by a second sensor."
                 .into(),
             points: sample(-12.0, 3.0, 0.87),

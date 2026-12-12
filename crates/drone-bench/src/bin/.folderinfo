@@ -1,1 +1,1 @@
-benchmark binaries: xeval, ratesweep, pareto, robust, fieldeval, heldout32 (truly held-out unseen-drone eval)
+benchmark binaries: xeval, ratesweep, pareto, robust, fieldeval, heldoutdas (held-out DroneAudioSet eval), heldout-local (local unseen drone models)

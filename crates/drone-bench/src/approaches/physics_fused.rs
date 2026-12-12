@@ -1,28 +1,17 @@
-//! Physics-fused drone detector - engineered for CROSS-DATASET generalization.
+//! Physics-fused drone detector - designed for cross-dataset generalization.
 //!
-//! Our leakage-honest `xeval` (train DADS → test Al-Emadi drones + ESC-50 hard
-//! negatives) exposed a sharp split between two kinds of detector:
+//! Design hypothesis: cues that key on the *physics* of a multirotor (a
+//! regularly-spaced harmonic comb at the blade-pass fundamental, periodic
+//! amplitude modulation from the rotors, tonality of the spectrum) should depend
+//! less on the training recordings (mic colour, room, specific motor whine) than
+//! raw spectral templates do.
 //!
-//! * **Physical / structural cues generalize.** Methods that key on the *physics*
-//!   of a multirotor - a regularly-spaced harmonic comb at the blade-pass
-//!   fundamental, periodic amplitude modulation from the rotors, tonality of the
-//!   spectrum - keep most of their in-distribution ROC-AUC when moved to a
-//!   completely different corpus (different mics, rooms, drones, noise).
-//!   `envelope_periodicity` (0.872), `hps` (0.852), and the fusions (0.848 /
-//!   0.813) all held up.
-//!
-//! * **Learned spectral / MFCC templates overfit the recording.** `mfcc_lr`
-//!   (0.685) and the averaged-spectrum `template` (~0.49) collapsed cross-dataset:
-//!   they memorize the *timbre of the training recordings* (mic colour, room,
-//!   specific motor whine), which does not transfer. Training augmentation made
-//!   it WORSE - it erodes the recording lineage the template was leaning on.
-//!
-//! `physics_fused` acts on that finding directly: it fuses **only** the
-//! physics/structure features and *deliberately excludes* the two things that
-//! overfit - raw MFCC-mean templates and cosine-to-an-averaged-spectrum. The hope
-//! (borne out empirically) is that physics features transfer where raw spectral
-//! templates do not, so a small classifier over them generalizes better than any
-//! single physical cue alone.
+//! `physics_fused` fuses **only** physics/structure features and deliberately
+//! excludes raw MFCC-mean templates and cosine-to-an-averaged-spectrum. Whether
+//! that transfers better is an empirical question answered by the held-out
+//! DroneAudioSet test (`heldoutdas`, reported over several training seeds in the
+//! README); on that test learned MFCC models are competitive with it, so the
+//! hypothesis is not established.
 //!
 //! ## Feature vector (all timbre-invariant, level-invariant where possible)
 //!  0. **Harmonic-comb contrast** - HPS-guided, blade-pass band ~80-330 Hz. Each
@@ -60,7 +49,7 @@ use crate::util::spectra;
 /// Number of fused physics features.
 const N_FEAT: usize = 9;
 
-/// Blade-pass fundamental search band, Hz. Covers real DADS/Al-Emadi multirotors
+/// Blade-pass fundamental search band, Hz. Covers real DADS multirotors
 /// (~200-260 Hz) and lower synthetic fundamentals (~110-120 Hz) while excluding
 /// the sub-80 Hz urban/wind rumble that dominates the negatives.
 const BPF_LO_HZ: f32 = 80.0;

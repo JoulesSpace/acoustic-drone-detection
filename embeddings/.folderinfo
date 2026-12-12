@@ -1,0 +1,1 @@
+Python GPU experiment: frozen pretrained audio embeddings + logistic head on the xeval / heldoutdas (and optional heldout-local) protocols (compose service embed)

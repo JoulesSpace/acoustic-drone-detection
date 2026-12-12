@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+#
+# Toolchain for the in-browser demo (scripts/build-web.sh). Two stages, used as
+# separate images:
+#
+#   wasm - the dev Rust toolchain plus the wasm32 target and wasm-bindgen-cli,
+#          which turns crates/drone-wasm into web/src/wasm/ (JS glue + .wasm).
+#   node - Node for the Vite + React app in web/ (npm ci, vite build).
+#
+# The wasm-bindgen-cli version must equal the `wasm-bindgen = "=..."` pin in
+# crates/drone-wasm/Cargo.toml; bump both together.
+
+FROM rust:1.92-slim-bookworm AS wasm
+RUN rustup target add wasm32-unknown-unknown
+RUN cargo install wasm-bindgen-cli --version 0.2.100 --locked \
+    && rm -rf /usr/local/cargo/registry
+WORKDIR /work
+
+FROM node:22-slim AS node
+WORKDIR /work/web

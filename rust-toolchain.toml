@@ -3,5 +3,5 @@
 [toolchain]
 channel = "1.92.0"
 components = ["rustfmt", "clippy"]
-targets = ["riscv32imc-unknown-none-elf"]
+targets = ["riscv32imc-unknown-none-elf", "wasm32-unknown-unknown"]
 profile = "minimal"

@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+#
+# Optional CUDA build image for `drone-cnn --features cuda` (candle CUDA
+# backend). Not used by the check suite or CI. CUDA 12.8 is the first toolkit
+# with Blackwell (sm_120) support. Rust pinned like rust-toolchain.toml.
+#
+#   docker build -t drone-cuda:cu128 - < docker/Dockerfile.cuda
+#   docker run --rm --gpus all -v "$PWD":/work -w /work drone-cuda:cu128 \
+#     cargo run -r --features cuda --manifest-path crates/drone-cnn/Cargo.toml -- ...
+
+FROM nvidia/cuda:12.8.1-devel-ubuntu24.04
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates build-essential pkg-config \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.92.0
+
+WORKDIR /work

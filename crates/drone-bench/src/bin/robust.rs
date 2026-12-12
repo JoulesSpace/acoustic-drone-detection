@@ -2,21 +2,24 @@
 //! generalization of the learned drone detectors?
 //!
 //! ## The problem this attacks
-//! Our learned detectors hit ~1.0 ROC-AUC *in-distribution* on DADS but the
-//! companion `xeval` binary showed that, when you FIT on DADS and TEST on a
-//! disjoint corpus (Al-Emadi drones as positives, ESC-50 confusable classes as
-//! negatives), the learned templates COLLAPSE toward chance (~0.49-0.70). The
-//! physics methods (`envelope_periodicity`, `hps`, `fusion`) held up far better
-//! (~0.85-0.87). That gap is the signature of leakage / overfit: the learned
-//! models memorize recording-level idiosyncrasies of DADS instead of the drone
-//! signature itself.
+//! Learned detectors score ~1.0 ROC-AUC *in-distribution* on DADS and lower
+//! when fit on DADS and tested on a different corpus. Part of that gap can come
+//! from models memorizing recording-level idiosyncrasies of DADS instead of the
+//! drone signature itself; augmentation is one way to push against that.
 //!
-//! **The honest caveat carried over from `xeval`:** DADS is a MERGE SUPERSET
-//! that already *contains* Al-Emadi and ESC-50. So even the "cross-dataset"
-//! numbers here are optimistic - the test positives/negatives may share a
-//! recording lineage with training clips. We do not claim these are truly
-//! held-out; the bonus section below attempts a genuinely external positive
-//! source and documents the outcome. Read every number with that asterisk.
+//! ## The test set
+//! * **Default (public): DroneAudioSet** (`--das`, from
+//!   `scripts/download_droneaudioset.py`). Both classes are outside the DADS
+//!   merge, so this is a truly held-out test.
+//! * **Local option: `--positives <dir>`** (a local folder of drone recordings
+//!   not in DADS) against ESC-50 test-fold negatives, or a local folder of
+//!   non-drone recordings (`--negatives <dir>`). When given, this becomes the
+//!   cross-dataset test and DroneAudioSet (if given) is scored alongside it.
+//!   Caveat: ESC-50 is inside the DADS merge, so ESC-50 negatives are not held
+//!   out; identical clips are dropped from training, but the numbers on that
+//!   side stay optimistic.
+//!
+//! With neither input the bin prints a note and exits cleanly.
 //!
 //! ## What this binary does
 //! For the strong learned detectors (`mfcc_lr`, `feature_fusion`; `gtcc_lr` and
@@ -67,7 +70,7 @@
 //! "augmentation helped" claim honest.
 //!
 //! ## Resampling
-//! ESC-50 is 44.1 kHz; DADS and Al-Emadi are 16 kHz. We reuse the exact
+//! ESC-50 is 44.1 kHz; DADS is 16 kHz. We reuse the exact
 //! anti-aliased rational resampler documented in `xeval` (box low-pass of width
 //! `floor(src/dst)` + linear interpolation) so the two binaries are comparable.
 
@@ -79,8 +82,11 @@ use clap::Parser;
 use serde::Serialize;
 
 use drone_bench::approaches;
-use drone_bench::dataset::{read_mono_wav, Dataset, Sample};
+use drone_bench::dataset::{
+    drop_test_duplicates, load_wav_folder, read_mono_wav, recording_groups, Dataset, Sample,
+};
 use drone_bench::metrics::{evaluate, Metrics};
+use drone_bench::rigor::{self, DatasetMeta, MetricCis, RunMeta};
 use drone_bench::Approach;
 
 /// Target sample rate the 16 kHz-tuned pipeline expects.
@@ -135,9 +141,14 @@ struct Cli {
     /// DADS manifest filename inside `--dads`.
     #[arg(long, default_value = "labels.csv")]
     dads_manifest: String,
-    /// Al-Emadi root containing `Binary_Drone_Audio/yes_drone` (TEST positives).
-    #[arg(long, default_value = "workspace/al-emadi")]
-    alemadi: PathBuf,
+    /// Optional folder of local drone recordings NOT in DADS (TEST positives;
+    /// WAVs, searched recursively, cut into 1 s windows). No default.
+    #[arg(long, value_name = "DIR")]
+    positives: Option<PathBuf>,
+    /// Optional folder of local non-drone recordings (TEST negatives with
+    /// `--positives`; replaces the ESC-50 test folds when given).
+    #[arg(long, value_name = "DIR")]
+    negatives: Option<PathBuf>,
     /// ESC-50 root containing `audio/` and `meta/esc50.csv`.
     #[arg(long, default_value = "workspace/esc50")]
     esc50: PathBuf,
@@ -159,7 +170,7 @@ struct Cli {
     /// Probability a given variant mixes in a real ESC-50 background.
     #[arg(long, default_value_t = 0.5)]
     bg_mix_p: f32,
-    /// Cap on Al-Emadi positive clips loaded (deterministic stride subsample).
+    /// Cap on local positive windows loaded (deterministic stride subsample).
     #[arg(long, default_value_t = 600)]
     max_pos: usize,
     /// Cap on ESC-50 clips PER negative class loaded for the TEST set.
@@ -171,6 +182,17 @@ struct Cli {
     /// Output JSON path.
     #[arg(long, default_value = "benchmarks/results/robust.json")]
     out: PathBuf,
+    /// DroneAudioSet subset root (scripts/download_droneaudioset.py), outside
+    /// the DADS merge on both classes (truly held out). The cross-dataset test
+    /// when `--positives` is not given; scored alongside it otherwise.
+    #[arg(long)]
+    das: Option<PathBuf>,
+    /// Bootstrap resamples for the 95% CIs (0 disables them).
+    #[arg(long, default_value_t = rigor::DEFAULT_N_BOOT)]
+    n_boot: usize,
+    /// Bootstrap RNG seed (independent of `--seed`).
+    #[arg(long, default_value_t = rigor::DEFAULT_BOOT_SEED)]
+    boot_seed: u32,
 }
 
 // ----------------------------------------------------------------------------
@@ -370,7 +392,7 @@ fn safe_normalize(x: &mut [f32], peak: f32) {
 }
 
 // ----------------------------------------------------------------------------
-// ESC-50 / Al-Emadi loading (fold-aware to keep aug & test disjoint).
+// ESC-50 / local folder loading (fold-aware to keep aug & test disjoint).
 // ----------------------------------------------------------------------------
 
 /// One ESC-50 clip plus its class (for the per-class breakdown if needed).
@@ -439,36 +461,23 @@ fn load_esc50(
     Ok(out)
 }
 
-/// Load Al-Emadi drone clips as positives (deterministic stride subsample).
-fn load_alemadi_positives(root: &Path, max: usize) -> Result<Vec<Sample>, Box<dyn Error>> {
-    let dir = root.join("Binary_Drone_Audio").join("yes_drone");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .map_err(|e| format!("reading {}: {e}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().map(|x| x == "wav").unwrap_or(false))
-        .collect();
-    files.sort();
-    let stride = if max > 0 && files.len() > max {
-        files.len().div_ceil(max)
-    } else {
-        1
-    };
-    let mut out = Vec::new();
-    for p in files
-        .iter()
-        .step_by(stride)
-        .take(if max > 0 { max } else { usize::MAX })
-    {
-        let (audio, sr) = read_mono_wav(p)?;
-        let audio = resample(&audio, sr, TARGET_SR);
-        out.push(Sample {
-            id: format!("alemadi/{}", p.file_name().unwrap().to_string_lossy()),
-            samples: audio,
-            sample_rate: TARGET_SR,
-            label: 1,
-        });
-    }
-    Ok(out)
+/// Load a local WAV folder as 1 s windows at 16 kHz (see `load_wav_folder`).
+fn load_local(
+    root: &Path,
+    label: u8,
+    prefix: &str,
+    max: usize,
+) -> Result<Vec<Sample>, Box<dyn Error>> {
+    let clips = load_wav_folder(
+        root,
+        label,
+        prefix,
+        TARGET_SR as usize,
+        TARGET_SR,
+        max,
+        |x, sr| resample(x, sr, TARGET_SR),
+    )?;
+    Ok(clips.into_iter().map(|c| c.sample).collect())
 }
 
 // ----------------------------------------------------------------------------
@@ -626,7 +635,7 @@ fn score_samples(approach: &dyn Approach, samples: &[Sample]) -> Vec<(f32, u8)> 
 
 #[derive(Serialize)]
 struct Condition {
-    /// Cross-dataset metrics (DADS-train -> Al-Emadi/ESC-50).
+    /// Cross-dataset metrics (DADS-train -> the test set named by `cross_test_set`).
     cross_roc_auc: f32,
     cross_f1: f32,
     cross_f1_best: f32,
@@ -639,6 +648,15 @@ struct Condition {
     indist_f1_best: f32,
     /// Generalization gap = in-distribution AUC minus cross-dataset AUC.
     gap_auc: f32,
+    /// Bootstrap 95% CIs on the cross-dataset test (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cross_ci: Option<MetricCis>,
+    /// Truly held-out DroneAudioSet ROC-AUC, only with `--das` (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    das_roc_auc: Option<f32>,
+    /// Bootstrap 95% CIs on DroneAudioSet, resampling recordings (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    das_ci: Option<MetricCis>,
 }
 
 fn condition(cross: &Metrics, indist: &Metrics) -> Condition {
@@ -653,6 +671,9 @@ fn condition(cross: &Metrics, indist: &Metrics) -> Condition {
         indist_roc_auc: indist.roc_auc,
         indist_f1_best: indist.f1_best,
         gap_auc: indist.roc_auc - cross.roc_auc,
+        cross_ci: None,
+        das_roc_auc: None,
+        das_ci: None,
     }
 }
 
@@ -668,11 +689,16 @@ struct DetectorRobust {
     cross_f1_best_lift: f32,
     /// Gap closed: plain gap minus augmented gap (positive = gap narrowed).
     gap_closed: f32,
+    /// Augmented minus plain DroneAudioSet AUC, only with `--das` (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    das_auc_lift: Option<f32>,
 }
 
 #[derive(Serialize)]
 struct RobustReport {
     description: &'static str,
+    /// `"droneaudioset"` (default, public) or `"local"` (`--positives`).
+    cross_test_set: &'static str,
     honest_caveat: &'static str,
     target_sample_rate: u32,
     threshold: f32,
@@ -692,19 +718,29 @@ struct RobustReport {
     leakage_note: &'static str,
     detectors: Vec<DetectorRobust>,
     held_out: HeldOut,
+    /// Run provenance (schema v2).
+    run_meta: RunMeta,
 }
 
 #[derive(Serialize)]
 struct HeldOut {
     attempted: bool,
     obtained: bool,
-    note: &'static str,
+    note: String,
 }
 
 // ----------------------------------------------------------------------------
 
 fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
+    if cli.positives.is_none() && cli.das.is_none() {
+        println!(
+            "robust skipped: give --das <dir> (a DroneAudioSet subset from \
+             scripts/download_droneaudioset.py, the public test) or --positives <dir> (a local \
+             folder of drone recordings not in DADS)."
+        );
+        return Ok(());
+    }
 
     // --- TRAIN source: DADS, split into train + an in-distribution test half. ---
     let dads_manifest = cli.dads.join(&cli.dads_manifest);
@@ -712,11 +748,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         "loading DADS (train source) from {}",
         dads_manifest.display()
     );
+    rigor::guard_coverage(&cli.dads)?;
     let dads = Dataset::load_csv(&cli.dads, &dads_manifest)?;
     if dads.is_empty() {
         return Err("DADS dataset is empty".into());
     }
-    let (train, indist_test) = dads.split(cli.train_frac, cli.seed);
+    let (train, indist_test) = dads.group_split(cli.train_frac, cli.seed);
     println!(
         "DADS: {} clips ({} pos) -> {} train / {} in-distribution test",
         dads.len(),
@@ -735,27 +772,101 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bgs: Vec<Sample> = bg_clips.into_iter().map(|c| c.sample).collect();
     println!("  {} background clips", bgs.len());
 
-    // --- TEST corpus: Al-Emadi positives + ESC-50 TEST-fold negatives. ---
-    println!("loading Al-Emadi positives from {}", cli.alemadi.display());
-    let pos = load_alemadi_positives(&cli.alemadi, cli.max_pos)?;
-    println!(
-        "loading ESC-50 test negatives (folds {:?}) from {}",
-        TEST_FOLDS,
-        cli.esc50.display()
-    );
-    let neg_clips = load_esc50(&cli.esc50, TEST_NEG_CLASSES, TEST_FOLDS, cli.per_class, 0)?;
-    let neg: Vec<Sample> = neg_clips.into_iter().map(|c| c.sample).collect();
-    if pos.is_empty() || neg.is_empty() {
-        return Err("cross-dataset test set is empty (check --alemadi / --esc50)".into());
+    // --- Optional truly held-out test: DroneAudioSet (both classes outside DADS). ---
+    let das: Option<(Vec<Sample>, Vec<usize>)> = match &cli.das {
+        Some(dir) => {
+            println!("loading DroneAudioSet (held-out) from {}", dir.display());
+            let samples = Dataset::load_csv(dir, &dir.join("labels.csv"))?.samples;
+            let groups = recording_groups(&samples);
+            println!("  {} windows", samples.len());
+            Some((samples, groups))
+        }
+        None => None,
+    };
+
+    // --- Cross-dataset TEST corpus: local folders when given, else DroneAudioSet. ---
+    let local = cli.positives.is_some();
+    let mut local_meta: Vec<DatasetMeta> = Vec::new();
+    let cross_test: Vec<Sample> = if let Some(pos_dir) = &cli.positives {
+        println!("loading local drone positives from {}", pos_dir.display());
+        let pos = load_local(pos_dir, 1, "pos", cli.max_pos)?;
+        let neg = match &cli.negatives {
+            Some(dir) => {
+                println!("loading local negatives from {}", dir.display());
+                let neg = load_local(dir, 0, "neg", 0)?;
+                local_meta.push(DatasetMeta::from_samples(
+                    "local negatives",
+                    "test (negatives)",
+                    dir,
+                    &neg,
+                    rigor::subsets::LOCAL_NEGATIVES,
+                ));
+                neg
+            }
+            None => {
+                println!(
+                    "loading ESC-50 test negatives (folds {:?}) from {}",
+                    TEST_FOLDS,
+                    cli.esc50.display()
+                );
+                let neg: Vec<Sample> =
+                    load_esc50(&cli.esc50, TEST_NEG_CLASSES, TEST_FOLDS, cli.per_class, 0)?
+                        .into_iter()
+                        .map(|c| c.sample)
+                        .collect();
+                local_meta.push(DatasetMeta::from_samples(
+                    "ESC-50",
+                    "test (negatives)",
+                    &cli.esc50,
+                    &neg,
+                    rigor::subsets::ESC50,
+                ));
+                neg
+            }
+        };
+        if pos.is_empty() || neg.is_empty() {
+            return Err(
+                "cross-dataset test set is empty (check --positives / --negatives / --esc50)"
+                    .into(),
+            );
+        }
+        local_meta.insert(
+            0,
+            DatasetMeta::from_samples(
+                "local positives",
+                "test (positives)",
+                pos_dir,
+                &pos,
+                rigor::subsets::LOCAL_POSITIVES,
+            ),
+        );
+        pos.into_iter().chain(neg).collect()
+    } else {
+        // `main` returned early unless one of the two inputs is given.
+        das.as_ref().map(|(s, _)| s.clone()).unwrap_or_default()
+    };
+    let n_cross_pos = cross_test.iter().filter(|s| s.label == 1).count();
+    let n_cross_neg = cross_test.len() - n_cross_pos;
+    if n_cross_pos == 0 || n_cross_neg == 0 {
+        return Err("cross-dataset test set needs both classes".into());
     }
-    let mut cross_test: Vec<Sample> = Vec::with_capacity(pos.len() + neg.len());
-    cross_test.extend(pos.iter().cloned());
-    cross_test.extend(neg.iter().cloned());
+    let cross_set = if local { "local" } else { "droneaudioset" };
+    println!("cross-dataset test ({cross_set}): {n_cross_pos} positives + {n_cross_neg} negatives");
+    // DroneAudioSet scored next to a local cross-dataset test (when it is not
+    // already the cross-dataset test itself).
+    let das_extra = if local { das.as_ref() } else { None };
+
+    let das_ref: Vec<Sample> = das_extra.map(|(s, _)| s.clone()).unwrap_or_default();
+    // Drop DADS training clips (and their recording groups) whose audio is
+    // identical to a test clip: DADS merges other public sets (ESC-50 among
+    // them), and a local folder may overlap it too.
+    let (train, n_dup, n_dropped) = drop_test_duplicates(train, &[&cross_test, &das_ref]);
     println!(
-        "cross-dataset test: {} positives (Al-Emadi) + {} negatives (ESC-50)",
-        pos.len(),
-        neg.len()
+        "dedup: {n_dup} DADS train clips identical to or from the same recording as test clips; dropped {n_dropped} \
+         (their whole recording groups)"
     );
+    drop(das_ref);
+    let cross_groups = recording_groups(&cross_test);
 
     // --- Build the augmented training set ONCE (shared by all detectors). ---
     let cfg = AugConfig {
@@ -805,7 +916,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         // (a) plain
         let mut a_plain = instantiate(name);
         a_plain.fit(&train);
-        let plain_cross = evaluate(&score_samples(a_plain.as_ref(), &cross_test), cli.threshold);
+        let plain_cross_scored = score_samples(a_plain.as_ref(), &cross_test);
+        let plain_cross = evaluate(&plain_cross_scored, cli.threshold);
         let plain_indist = evaluate(
             &score_samples(a_plain.as_ref(), &indist_test),
             cli.threshold,
@@ -814,11 +926,58 @@ fn main() -> Result<(), Box<dyn Error>> {
         // (b) augmented
         let mut a_aug = instantiate(name);
         a_aug.fit(&aug_train);
-        let aug_cross = evaluate(&score_samples(a_aug.as_ref(), &cross_test), cli.threshold);
+        let aug_cross_scored = score_samples(a_aug.as_ref(), &cross_test);
+        let aug_cross = evaluate(&aug_cross_scored, cli.threshold);
         let aug_indist = evaluate(&score_samples(a_aug.as_ref(), &indist_test), cli.threshold);
 
-        let plain = condition(&plain_cross, &plain_indist);
-        let augmented = condition(&aug_cross, &aug_indist);
+        let mut plain = condition(&plain_cross, &plain_indist);
+        let mut augmented = condition(&aug_cross, &aug_indist);
+        let boot = |scored: &[(f32, u8)]| {
+            (cli.n_boot > 0).then(|| {
+                rigor::bootstrap_cis_grouped(
+                    scored,
+                    &cross_groups,
+                    if local {
+                        "recording (source file / ESC-50 src_file)"
+                    } else {
+                        "recording"
+                    },
+                    cli.threshold,
+                    cli.n_boot,
+                    cli.boot_seed,
+                )
+            })
+        };
+        plain.cross_ci = boot(&plain_cross_scored);
+        augmented.cross_ci = boot(&aug_cross_scored);
+        if let Some((das_samples, das_groups)) = das_extra {
+            for (cond, model) in [(&mut plain, &a_plain), (&mut augmented, &a_aug)] {
+                let scored = score_samples(model.as_ref(), das_samples);
+                cond.das_roc_auc = Some(drone_bench::metrics::roc_auc(&scored));
+                cond.das_ci = (cli.n_boot > 0).then(|| {
+                    rigor::bootstrap_cis_grouped(
+                        &scored,
+                        das_groups,
+                        "recording",
+                        cli.threshold,
+                        cli.n_boot,
+                        cli.boot_seed,
+                    )
+                });
+            }
+        }
+        let das_auc_lift = match (augmented.das_roc_auc, plain.das_roc_auc) {
+            (Some(a), Some(p)) => Some(a - p),
+            _ => None,
+        };
+        if let (Some(l), Some(p), Some(a)) =
+            (das_auc_lift, plain.das_roc_auc, augmented.das_roc_auc)
+        {
+            println!(
+                "{:<16} | DroneAudioSet (held out) AUC plain {:.3} -> aug {:.3} ({:+.3})",
+                "", p, a, l
+            );
+        }
         let cross_auc_lift = augmented.cross_roc_auc - plain.cross_roc_auc;
         let cross_f1_best_lift = augmented.cross_f1_best - plain.cross_f1_best;
         let gap_closed = plain.gap_auc - augmented.gap_auc;
@@ -844,6 +1003,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             cross_auc_lift,
             cross_f1_best_lift,
             gap_closed,
+            das_auc_lift,
         });
     }
 
@@ -870,19 +1030,40 @@ fn main() -> Result<(), Box<dyn Error>> {
         "id(p)/id(a) = in-distribution ROC-AUC plain/augmented (sanity: should both stay high)"
     );
 
-    // --- Bonus: truly held-out positive source. Documented skip. ---
-    let held_out = HeldOut {
-        attempted: true,
-        obtained: false,
-        note: "Truly held-out positive source (DroneAudioSet, ahlab-drone-project, HF) was NOT \
-               ingested. Rationale: (1) it ships as a ~40 GB multi-microphone HDF5/multi-channel \
-               corpus whose drone-vs-ambient labelling requires per-recording metadata parsing \
-               that does not map cleanly onto the single-clip WAV contract here; (2) this Rust \
-               harness has no `datasets`/HF streaming client and adding a Python sidecar + network \
-               fetch would be non-deterministic and break the offline, reproducible build the rest \
-               of this binary guarantees. Per the task's time-box, it is documented and skipped. \
-               NOTE the standing caveat: DADS is a merge SUPERSET already containing Al-Emadi and \
-               ESC-50, so even the cross-dataset numbers above are optimistic, not truly held-out.",
+    // --- Truly held-out source (DroneAudioSet). ---
+    let held_out = match (&cli.das, local) {
+        (Some(dir), false) => HeldOut {
+            attempted: true,
+            obtained: true,
+            note: format!(
+                "The cross-dataset test IS the truly held-out DroneAudioSet subset ({}, {} \
+                 windows): see the cross_* fields. Neither class is in the DADS merge. Near-field \
+                 indoor recordings (search and rescue setup), so a different domain rather than \
+                 a field-range number.",
+                dir.display(),
+                cross_test.len()
+            ),
+        },
+        (Some(dir), true) => HeldOut {
+            attempted: true,
+            obtained: true,
+            note: format!(
+                "Truly held-out DroneAudioSet subset ({}, {} windows) scored with both the plain \
+                 and the augmented model: see das_roc_auc / das_ci per condition and das_auc_lift. \
+                 Neither class is in the DADS merge. Near-field indoor recordings (search and \
+                 rescue setup), so a different domain rather than a field-range number.",
+                dir.display(),
+                das_extra.map_or(0, |(s, _)| s.len())
+            ),
+        },
+        (None, _) => HeldOut {
+            attempted: false,
+            obtained: false,
+            note: "No truly held-out source given. Pass --das <dir> (a DroneAudioSet subset from \
+                   scripts/download_droneaudioset.py) to also score plain vs augmented models \
+                   on a source outside the DADS merge."
+                .to_string(),
+        },
     };
 
     // --- Write JSON. ---
@@ -891,13 +1072,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                       Each learned detector is trained on (a) raw DADS and (b) DADS expanded with \
                       seeded augmentations (noise@SNR, gain, time-shift/crop, ESC-50 background \
                       mixing) plus extra ESC-50 hard negatives, then BOTH are evaluated \
-                      cross-dataset (Al-Emadi drones + ESC-50 negatives @16kHz). We report the \
+                      cross-dataset (DroneAudioSet by default, or a local drone folder against \
+                      ESC-50 / local negatives; see cross_test_set) @16kHz. We report the \
                       cross-dataset AUC/F1 lift and the in-distribution sanity number.",
-        honest_caveat: "DADS is a MERGE SUPERSET that already contains Al-Emadi and ESC-50, so \
-                        these 'cross-dataset' numbers are OPTIMISTIC, not a truly held-out test. \
-                        Read the lift as 'narrows the apparent generalization gap', with that \
-                        asterisk. A truly external positive source was attempted but skipped \
-                        (see held_out).",
+        cross_test_set: cross_set,
+        honest_caveat: if local {
+            "ESC-50 test negatives sit inside the DADS merge and a local folder may overlap DADS \
+             too; identical clips are dropped from training, but these 'cross-dataset' numbers \
+             are OPTIMISTIC. Read the lift as 'narrows the apparent generalization gap', with \
+             that asterisk."
+        } else {
+            "DroneAudioSet is outside the DADS merge on both classes, but it is near-field \
+             indoor audio with few airframes: a different domain, not a field-range number."
+        },
         target_sample_rate: TARGET_SR,
         threshold: cli.threshold,
         train_frac: cli.train_frac,
@@ -909,8 +1096,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         n_dads_train_augmented: aug_train.len(),
         n_dads_indist_test: indist_test.len(),
         n_aug_backgrounds: bgs.len(),
-        n_cross_pos: pos.len(),
-        n_cross_neg: neg.len(),
+        n_cross_pos,
+        n_cross_neg,
         test_neg_folds: TEST_FOLDS.to_vec(),
         aug_bg_folds: AUG_FOLDS.to_vec(),
         leakage_note: "ESC-50 backgrounds for augmentation are drawn from folds 1-3; the \
@@ -918,6 +1105,36 @@ fn main() -> Result<(), Box<dyn Error>> {
                        fold, so augmentation cannot leak the exact test negatives into training.",
         detectors,
         held_out,
+        run_meta: RunMeta::new("robust", cli.seed, {
+            let mut v = vec![
+                DatasetMeta::from_samples("DADS", "train", &cli.dads, &train, rigor::subsets::DADS),
+                DatasetMeta::from_samples(
+                    "DADS",
+                    "test (in-distribution)",
+                    &cli.dads,
+                    &indist_test,
+                    rigor::subsets::DADS,
+                ),
+                DatasetMeta::from_samples(
+                    "ESC-50",
+                    "augmentation backgrounds",
+                    &cli.esc50,
+                    &bgs,
+                    rigor::subsets::ESC50,
+                ),
+            ];
+            v.append(&mut local_meta);
+            if let (Some(dir), Some((das_samples, _))) = (&cli.das, &das) {
+                v.push(DatasetMeta::from_samples(
+                    "DroneAudioSet",
+                    "test (held out)",
+                    dir,
+                    das_samples,
+                    rigor::subsets::DAS,
+                ));
+            }
+            v
+        }),
     };
     if let Some(parent) = cli.out.parent() {
         std::fs::create_dir_all(parent)?;

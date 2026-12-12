@@ -3,8 +3,9 @@
 Every benchmark number in this repo so far is at risk of recording-level
 leakage. DADS clips cut from the same recording can land in both the train and
 test split, so a detector can "recognize the recording" instead of "recognizing
-a drone". `xeval` mitigates this by testing cross-dataset (Al-Emadi + ESC-50),
-but those are still public corpora someone could have tuned against.
+a drone". `heldoutdas` mitigates this by testing on DroneAudioSet, a source
+outside DADS, but that is still a public lab corpus someone could have tuned
+against.
 
 This protocol closes the last gap. You record your OWN drone with your OWN mics,
 in your OWN environment, and evaluate on it. Because the resulting field set

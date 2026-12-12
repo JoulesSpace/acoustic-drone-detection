@@ -19,6 +19,8 @@
 
 # Generated / sample audio - keep binaries out of git
 *.wav
+# ...except the small synthetic example clips the web demo plays
+!/web/public/examples/*.wav
 
 # Python
 __pycache__/

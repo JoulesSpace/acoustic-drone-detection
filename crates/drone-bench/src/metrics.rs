@@ -214,14 +214,37 @@ pub struct ApproachResult {
     pub realtime_factor: f64,
     #[serde(flatten)]
     pub metrics: Metrics,
-    /// Per-clip `(score, label)` for downstream plotting.
+    /// Per-clip `(score, label, recording group)` for downstream plotting; the
+    /// group index lets the plots bootstrap whole recordings.
     pub scores: Vec<ScoreLabel>,
     pub roc: Vec<Point>,
     pub pr: Vec<Point>,
+    /// Bootstrap 95% CIs for ROC-AUC, recall and F1 (added in schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ci: Option<crate::rigor::MetricCis>,
+    /// Run provenance (added in schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_meta: Option<crate::rigor::RunMeta>,
 }
 
+/// One scored clip: confidence `s`, label `y`, and `g`, the index of its
+/// recording group within the result's evaluation set (clips that share `g`
+/// come from one recording and are resampled together).
 #[derive(Debug, Clone, Serialize)]
 pub struct ScoreLabel {
     pub s: f32,
     pub y: u8,
+    pub g: usize,
+}
+
+impl ScoreLabel {
+    /// Zip `(score, label)` pairs with their recording-group indices.
+    pub fn with_groups(scored: &[(f32, u8)], groups: &[usize]) -> Vec<Self> {
+        assert_eq!(scored.len(), groups.len(), "one group per scored clip");
+        scored
+            .iter()
+            .zip(groups)
+            .map(|(&(s, y), &g)| Self { s, y, g })
+            .collect()
+    }
 }

@@ -1,1 +1,1 @@
-Dockerfiles: runtime (Dockerfile), dev toolchain (.dev), plotting (.plot), dataset download (.data)
+Dockerfiles: runtime (Dockerfile), dev toolchain (.dev), plotting (.plot), dataset download (.data), GPU embeddings (.embed), optional candle CUDA build (.cuda)

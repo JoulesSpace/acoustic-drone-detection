@@ -2,9 +2,9 @@
 //!
 //! Every other number in this repo is at risk of recording-level leakage: DADS
 //! clips cut from one recording can land in both train and test, so a detector
-//! can "recognize the recording" rather than "recognize a drone". `xeval`
-//! mitigates this by testing cross-dataset (Al-Emadi + ESC-50), but those are
-//! still public corpora.
+//! can "recognize the recording" rather than "recognize a drone". `heldoutdas`
+//! and `xeval` mitigate this by testing cross-dataset, but on public or
+//! lab corpora.
 //!
 //! This binary closes the last gap. It FITs every `drone_bench::approaches::all()`
 //! detector on the full DADS dataset, then TESTs on a FIELD set the owner records
@@ -35,8 +35,9 @@ use clap::Parser;
 use serde::Serialize;
 
 use drone_bench::approaches;
-use drone_bench::dataset::Dataset;
+use drone_bench::dataset::{drop_test_duplicates, recording_groups, Dataset};
 use drone_bench::metrics::evaluate;
+use drone_bench::rigor::{self, DatasetMeta, MetricCis, RunMeta};
 use drone_bench::Approach;
 
 #[derive(Parser)]
@@ -65,6 +66,12 @@ struct Cli {
     /// Output JSON path.
     #[arg(long, default_value = "benchmarks/results/fieldeval.json")]
     out: PathBuf,
+    /// Bootstrap resamples for the 95% CIs (0 disables them).
+    #[arg(long, default_value_t = rigor::DEFAULT_N_BOOT)]
+    n_boot: usize,
+    /// Bootstrap RNG seed (independent of `--seed`).
+    #[arg(long, default_value_t = rigor::DEFAULT_BOOT_SEED)]
+    boot_seed: u32,
 }
 
 /// Per-approach held-out field metrics.
@@ -85,6 +92,9 @@ struct ApproachFieldEval {
     field_accuracy: f32,
     field_brier: f32,
     mean_infer_ms: f64,
+    /// Bootstrap 95% CIs on the field set at `--threshold` (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field_ci: Option<MetricCis>,
 }
 
 /// Top-level report serialized to JSON.
@@ -97,6 +107,8 @@ struct FieldEvalReport {
     n_field_pos: usize,
     n_field_neg: usize,
     approaches: Vec<ApproachFieldEval>,
+    /// Run provenance (schema v2).
+    run_meta: RunMeta,
 }
 
 /// Score a slice of samples, returning `(score, label)` pairs and total infer secs.
@@ -157,11 +169,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         "loading DADS (train source) from {}",
         dads_manifest.display()
     );
+    rigor::guard_coverage(&cli.dads)?;
     let dads = Dataset::load_csv(&cli.dads, &dads_manifest)?;
     if dads.is_empty() {
         return Err("DADS dataset is empty (check --dads)".into());
     }
     let train = dads.samples;
+    // Drop DADS training clips (and their recording groups) whose audio is
+    // identical to a test clip: DADS merges other public sets (ESC-50 among them).
+    let (train, n_dup, n_dropped) = drop_test_duplicates(train, &[&field.samples]);
+    println!(
+        "dedup: {n_dup} DADS train clips identical to or from the same recording as test clips; dropped {n_dropped} \
+         (their whole recording groups)"
+    );
     println!(
         "DADS: {} train clips. FIELD: {} test clips ({} drone / {} nondrone).",
         train.len(),
@@ -188,6 +208,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         approach.fit(&train);
 
         let (scored, infer_secs) = score_samples(approach.as_ref(), &field.samples);
+        let field_groups = recording_groups(&field.samples);
         let m = evaluate(&scored, cli.threshold);
         let mean_infer_ms = infer_secs * 1000.0 / scored.len().max(1) as f64;
 
@@ -209,6 +230,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             field_accuracy: m.accuracy,
             field_brier: m.brier,
             mean_infer_ms,
+            field_ci: (cli.n_boot > 0).then(|| {
+                rigor::bootstrap_cis_grouped(
+                    &scored,
+                    &field_groups,
+                    "recording",
+                    cli.threshold,
+                    cli.n_boot,
+                    cli.boot_seed,
+                )
+            }),
         });
     }
 
@@ -222,6 +253,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         n_field_pos,
         n_field_neg,
         approaches: results,
+        run_meta: RunMeta::new(
+            "fieldeval",
+            0,
+            vec![
+                DatasetMeta::from_samples("DADS", "train", &cli.dads, &train, rigor::subsets::DADS),
+                DatasetMeta::from_samples(
+                    "field",
+                    "test",
+                    &cli.field,
+                    &field.samples,
+                    "owner-recorded clips (drone-live record, FIELD_PROTOCOL.md)",
+                ),
+            ],
+        ),
     };
     if let Some(parent) = cli.out.parent() {
         std::fs::create_dir_all(parent)?;

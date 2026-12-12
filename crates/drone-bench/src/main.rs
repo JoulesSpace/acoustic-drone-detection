@@ -15,8 +15,9 @@ use std::time::Instant;
 
 use clap::Parser;
 use drone_bench::approaches;
-use drone_bench::dataset::{Dataset, Sample};
+use drone_bench::dataset::{group_ids, kfold_eval_order, Dataset, Sample};
 use drone_bench::metrics::{evaluate, pr_curve, roc_curve, ApproachResult, ScoreLabel};
+use drone_bench::rigor::{self, DatasetMeta, RunMeta};
 use drone_bench::Approach;
 
 #[derive(Parser)]
@@ -62,6 +63,12 @@ struct Cli {
     /// Only run approaches whose name contains this substring.
     #[arg(long)]
     only: Option<String>,
+    /// Bootstrap resamples for the 95% CIs in `ci` (0 disables them).
+    #[arg(long, default_value_t = rigor::DEFAULT_N_BOOT)]
+    n_boot: usize,
+    /// Bootstrap RNG seed (independent of `--seed`).
+    #[arg(long, default_value_t = rigor::DEFAULT_BOOT_SEED)]
+    boot_seed: u32,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -70,6 +77,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let dataset = if let Some(dir) = &cli.data {
         let manifest = dir.join(&cli.manifest);
         println!("loading dataset from {}", manifest.display());
+        // DADS-style folders must cover the whole stream (source-block bias).
+        if rigor::subsets::for_folder(&dataset_name(dir)) == rigor::subsets::DADS {
+            rigor::guard_coverage(dir)?;
+        }
         Dataset::load_csv(dir, &manifest)?
     } else if cli.synth {
         println!("generating synthetic dataset: {} per class", cli.n);
@@ -98,6 +109,32 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     std::fs::create_dir_all(&cli.out_dir)?;
 
+    let dataset_meta = match &cli.data {
+        Some(dir) => DatasetMeta::from_samples(
+            &dataset_name(dir),
+            "train+test",
+            dir,
+            &dataset.samples,
+            &format!(
+                "{}; {}",
+                rigor::subsets::for_folder(&dataset_name(dir)),
+                if kfold > 1 {
+                    format!("{kfold}-fold CV, pooled out-of-fold")
+                } else {
+                    format!("stratified split, train_frac {}", cli.train_frac)
+                }
+            ),
+        ),
+        None => DatasetMeta::from_samples(
+            "synthetic",
+            "train+test",
+            std::path::Path::new("-"),
+            &dataset.samples,
+            rigor::subsets::SYNTH,
+        ),
+    };
+    let run_meta = RunMeta::new("drone-bench", cli.seed, vec![dataset_meta]);
+
     println!(
         "\n{:<20} {:>6} {:>6} {:>6} {:>6} {:>6} {:>8} {:>8} {:>9} {:>8}",
         "approach", "acc", "prec", "rec", "F1", "F1*", "ROC-AUC", "PR-AUC", "ms/clip", "xRT"
@@ -111,6 +148,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(|a| (a.name().to_string(), a.description().to_string()))
         .collect();
 
+    // One split / fold assignment shared by every approach (deterministic), and
+    // the recording group of each scored clip, in scoring order, for the
+    // grouped bootstrap.
+    let (split_train, split_test) = if kfold > 1 {
+        (Vec::new(), Vec::new())
+    } else {
+        dataset.group_split(cli.train_frac, cli.seed)
+    };
+    let eval_groups: Vec<usize> = if kfold > 1 {
+        let folds = dataset.group_folds(kfold, cli.seed);
+        group_ids(
+            kfold_eval_order(&folds, kfold)
+                .into_iter()
+                .map(|i| dataset.samples[i].id.as_str()),
+        )
+    } else {
+        group_ids(split_test.iter().map(|s| s.id.as_str()))
+    };
+    let n_eval_groups = eval_groups.iter().copied().max().map_or(0, |m| m + 1);
+    println!(
+        "evaluation: {} clips in {} recording groups (group-disjoint split)",
+        eval_groups.len(),
+        n_eval_groups
+    );
+
     for (name, description) in registry {
         if let Some(filter) = &cli.only {
             if !name.contains(filter.as_str()) {
@@ -121,10 +183,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         let (scored, infer_secs, audio_secs) = if kfold > 1 {
             kfold_scored(&dataset, kfold, &name, cli.snr, cli.seed)
         } else {
-            let (train, test) = dataset.split(cli.train_frac, cli.seed);
             let mut approach = instantiate(&name);
-            approach.fit(&train);
-            score_set(approach.as_ref(), &test, cli.snr)
+            approach.fit(&split_train);
+            score_set(approach.as_ref(), &split_test, cli.snr)
         };
         let n = scored.len().max(1) as f64;
         let mean_infer_ms = infer_secs * 1000.0 / n;
@@ -151,9 +212,20 @@ fn main() -> Result<(), Box<dyn Error>> {
             ms_per_audio_sec,
             realtime_factor,
             metrics: metrics.clone(),
-            scores: scored.iter().map(|&(s, y)| ScoreLabel { s, y }).collect(),
+            scores: ScoreLabel::with_groups(&scored, &eval_groups),
             roc: roc_curve(&scored),
             pr: pr_curve(&scored),
+            ci: (cli.n_boot > 0).then(|| {
+                rigor::bootstrap_cis_grouped(
+                    &scored,
+                    &eval_groups,
+                    "recording-group",
+                    cli.threshold,
+                    cli.n_boot,
+                    cli.boot_seed,
+                )
+            }),
+            run_meta: Some(run_meta.clone()),
         };
         std::fs::write(
             cli.out_dir.join(format!("{name}.json")),
@@ -183,6 +255,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     println!("\nresults written to {}", cli.out_dir.display());
     Ok(())
+}
+
+/// Dataset name for provenance: the data folder's last path component
+/// (`data/dads` -> `dads`).
+fn dataset_name(dir: &std::path::Path) -> String {
+    dir.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| dir.display().to_string())
 }
 
 /// Build a fresh instance of the named approach from the registry.
@@ -220,7 +300,7 @@ fn score_set(
 
 /// K-fold CV producing pooled out-of-fold `(score, label)` predictions: each
 /// sample is scored by a model fit on the other folds. Folds are stratified by
-/// class via a seeded shuffle.
+/// class and group-disjoint ([`Dataset::group_folds`]).
 fn kfold_scored(
     ds: &Dataset,
     k: usize,
@@ -228,28 +308,8 @@ fn kfold_scored(
     snr: Option<f32>,
     seed: u32,
 ) -> (Vec<(f32, u8)>, f64, f64) {
-    // Assign each sample a fold id, balanced within each class.
-    let mut fold_of = vec![0usize; ds.samples.len()];
-    let mut rng = seed.max(1);
-    for class in [0u8, 1u8] {
-        let mut idx: Vec<usize> = ds
-            .samples
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.label == class)
-            .map(|(i, _)| i)
-            .collect();
-        for i in (1..idx.len()).rev() {
-            rng ^= rng << 13;
-            rng ^= rng >> 17;
-            rng ^= rng << 5;
-            let j = (rng as usize) % (i + 1);
-            idx.swap(i, j);
-        }
-        for (rank, &i) in idx.iter().enumerate() {
-            fold_of[i] = rank % k;
-        }
-    }
+    // Group-disjoint folds: a recording never sits in train and test.
+    let fold_of = ds.group_folds(k, seed);
 
     let mut out = Vec::with_capacity(ds.samples.len());
     let mut infer_secs = 0.0_f64;

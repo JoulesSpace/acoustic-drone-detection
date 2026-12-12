@@ -3,7 +3,7 @@
 //! Usage:
 //! ```text
 //! drone-id --synth                       # deterministic synthetic 4-class set
-//! drone-id --data <dir>                  # Al-Emadi Multiclass_Drone_Audio/ layout
+//! drone-id --data <dir>                  # class folders: <dir>/<class>/*.wav
 //! ```
 //! Writes `benchmarks/results/drone_id.json` (confusion matrix, per-class
 //! metrics, id<->name map) and prints a readable summary + confusion matrix.
@@ -27,7 +27,7 @@ use drone_id::model::SoftmaxClassifier;
     about = "Multiclass drone-type identification (the recognition head)."
 )]
 struct Cli {
-    /// Path to a class-folder dataset root (e.g. Multiclass_Drone_Audio/).
+    /// Path to a class-folder dataset root (`<dir>/<class>/*.wav`).
     #[arg(long, value_name = "DIR", conflicts_with = "synth")]
     data: Option<PathBuf>,
 

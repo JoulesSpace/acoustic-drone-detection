@@ -3,14 +3,14 @@ name = "drone-cnn"
 version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
-description = "Mel-spectrogram CNN: the published-SOTA upstream baseline (Al-Emadi / MDPI style), benchmarked head-to-head against our heuristic detectors on the leakage-proof unseen-drone test."
+description = "Mel-spectrogram CNN: the published-SOTA upstream baseline (log-mel CNN as in the drone-audio literature), benchmarked against our heuristic detectors on held-out tests."
 repository = "https://github.com/JoulesSpace/acoustic-drone-detection"
 
 # Host-side (std) crate. This is a faithful re-implementation of the upstream
 # literature's representative model - a small mel-spectrogram CNN trained on
-# DADS - so that we can run it on genuinely UNSEEN drones (the 32-brand set the
-# `drone-bench::heldout32` binary uses) and answer honestly whether the
-# upstream SOTA beats our suite out-of-distribution or also collapses.
+# DADS - so that we can run it on the same held-out tests as the `drone-bench`
+# bins (`heldoutdas`, optionally `heldout-local`) and answer honestly whether
+# the upstream SOTA beats our suite out-of-distribution or also collapses.
 #
 # Pure Rust, no Python: the CNN is built on `candle-core` + `candle-nn`. All
 # weight init is from our own seeded RNG (candle's CPU RNG is not seedable), so
@@ -19,6 +19,14 @@ repository = "https://github.com/JoulesSpace/acoustic-drone-detection"
 [[bin]]
 name = "drone-cnn"
 path = "src/main.rs"
+
+[features]
+default = []
+# Optional GPU training via candle's CUDA backend. Off by default so CI, the
+# Docker check suite and every no_std crate are untouched. Needs the CUDA
+# toolkit (nvcc) at build time and an NVIDIA driver at run time; build it in
+# docker/Dockerfile.cuda. Falls back to CPU if no device can be opened.
+cuda = ["candle-core/cuda", "candle-nn/cuda"]
 
 [dependencies]
 # DSP front-end (magnitude spectra, bin<->Hz) shared with the rest of the repo.

@@ -1,6 +1,6 @@
 //! Log-mel spectrogram front-end for the CNN.
 //!
-//! The upstream literature (Al-Emadi et al., and the MDPI drone-audio CNNs)
+//! The upstream literature (the published drone-audio CNNs)
 //! feeds a 2-D time-frequency image - almost always a (log-)mel spectrogram -
 //! into a small convolutional net. We reproduce that input faithfully, but on
 //! top of the repo's existing DSP front-end so the comparison is apples to
@@ -23,7 +23,7 @@ use drone_bench::util::spectra;
 use drone_dsp::{bin_to_hz, NUM_BINS};
 
 /// Number of mel bands (image height). 64 is in the band the upstream CNNs use
-/// (Al-Emadi uses ~ this; MDPI papers use 40-128).
+/// (published drone-audio CNNs use 40-128).
 pub const N_MELS: usize = 64;
 
 /// Number of time frames after resampling (image width). ~32 frames covers a

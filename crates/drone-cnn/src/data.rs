@@ -1,13 +1,10 @@
-//! Corpus loading for the head-to-head: DADS (train + in-distribution test) and
-//! the leakage-proof unseen-drone test set (32-brand positives + ESC-50
-//! negatives).
+//! Corpus loading for the optional local unseen-drone test: positives from a
+//! local folder with one sub-folder per drone model, ESC-50 negatives.
 //!
-//! The unseen-drone loading mirrors `drone_bench`'s `heldout32` binary verbatim
-//! (same anti-aliased 44.1k->16k resampler, same ~1 s windowing, same brand
-//! parsing, same ESC-50 negative classes) so the CNN is evaluated on EXACTLY the
-//! corpus our heuristic detectors were on. We re-implement the loader here
-//! rather than editing `drone-bench`, per the task's "do not edit existing
-//! crates" constraint; the algorithm is identical.
+//! The loading mirrors `drone_bench`'s `heldout-local` binary (same
+//! anti-aliased resampler to 16 kHz, same ~1 s windowing, same ESC-50 negative
+//! classes) so the CNN is evaluated on exactly the corpus the heuristic
+//! detectors see when both are pointed at the same folder.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -19,23 +16,23 @@ use drone_bench::dataset::{read_mono_wav, Sample};
 pub const TARGET_SR: u32 = 16_000;
 
 /// Window length (seconds) each unseen-drone clip is cut into (~1 s, matching
-/// DADS / Al-Emadi clip granularity).
+/// DADS clip granularity).
 const WINDOW_SECS: f32 = 1.0;
 
-/// ESC-50 negative classes (same split heldout32 uses). The confusable group is
+/// ESC-50 negative classes (same split `heldout-local` uses). The confusable group is
 /// acoustically rotor/engine-like; the control group is a few easy negatives.
 /// These ARE inside DADS, so the ROC/F1 they produce is indicative, not clean.
 const NEG_CONFUSABLE_CLASSES: &[&str] = &["airplane", "helicopter", "engine", "chainsaw", "wind"];
 const NEG_CONTROL_CLASSES: &[&str] = &["rain", "sea_waves", "clapping"];
 
-/// One unseen-drone positive clip plus the brand it came from.
+/// One unseen-drone positive clip plus the drone model it came from.
 pub struct DroneClip {
     pub sample: Sample,
-    pub brand: String,
+    pub model: String,
 }
 
 // ---------------------------------------------------------------------------
-// Resampling - identical scheme to heldout32/xeval. 44.1k -> 16k: box low-pass
+// Resampling - identical scheme to heldout-local/xeval. Down to 16k: box low-pass
 // of width floor(src/dst) then linear interpolation onto the target grid.
 // Deterministic and dependency-free.
 // ---------------------------------------------------------------------------
@@ -87,69 +84,77 @@ fn box_lowpass(x: &[f32], width: usize) -> Vec<f32> {
 }
 
 // ---------------------------------------------------------------------------
-// Unseen-drone positives (32-brand drone-visualization set).
+// Unseen-drone positives (local folder, one sub-folder per drone model).
 // ---------------------------------------------------------------------------
 
-/// Parse the brand/model from a 32-set filename, dropping the trailing take
-/// index, e.g. `DJI_Mavic_Air2_63.wav` -> `DJI_Mavic_Air2`.
-fn brand_of(file_stem: &str) -> String {
-    match file_stem.rsplit_once('_') {
-        Some((head, tail)) if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) => {
-            head.to_string()
-        }
-        _ => file_stem.to_string(),
-    }
-}
-
-/// Load the 32-brand drone clips from `<root>/public/droneAudio`: decode to
-/// mono, resample to 16 kHz, cut into non-overlapping ~`WINDOW_SECS` windows
-/// (label 1). Deterministic by filename sort.
-pub fn load_heldout_drones(root: &Path) -> Result<Vec<DroneClip>, Box<dyn Error>> {
-    let dir = root.join("public").join("droneAudio");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+/// Sorted entries of `dir` that pass `keep`.
+fn sorted_entries(
+    dir: &Path,
+    keep: impl Fn(&Path) -> bool,
+) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("reading {}: {e}", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().map(|x| x == "wav").unwrap_or(false))
+        .filter(|p| keep(p))
         .collect();
-    files.sort();
-    if files.is_empty() {
-        return Err(format!("no WAVs under {}", dir.display()).into());
-    }
+    v.sort();
+    Ok(v)
+}
 
+/// Load local drone recordings from `<root>/<model>/*.wav`: decode to mono,
+/// resample to 16 kHz, cut into non-overlapping ~`WINDOW_SECS` windows
+/// (label 1). Deterministic by model and file name sort.
+pub fn load_model_dirs(root: &Path) -> Result<Vec<DroneClip>, Box<dyn Error>> {
+    let models = sorted_entries(root, |p| p.is_dir())?;
+    if models.is_empty() {
+        return Err(format!(
+            "no model sub-folders under {} (expected <dir>/<model>/*.wav)",
+            root.display()
+        )
+        .into());
+    }
     let win = (WINDOW_SECS * TARGET_SR as f32) as usize;
     let mut out = Vec::new();
-    for p in &files {
-        let stem = p.file_stem().unwrap().to_string_lossy().to_string();
-        let brand = brand_of(&stem);
-        let (audio, sr) = read_mono_wav(p)?;
-        let audio = resample(&audio, sr, TARGET_SR);
-        let n_full = audio.len() / win;
-        let mut made = 0usize;
-        for w in 0..n_full {
-            let start = w * win;
-            out.push(DroneClip {
-                sample: Sample {
-                    id: format!("dv/{stem}#{w}"),
-                    samples: audio[start..start + win].to_vec(),
-                    sample_rate: TARGET_SR,
-                    label: 1,
-                },
-                brand: brand.clone(),
-            });
-            made += 1;
+    for dir in &models {
+        let model = dir.file_name().unwrap().to_string_lossy().to_string();
+        let files = sorted_entries(dir, |p| {
+            p.is_file()
+                && p.extension()
+                    .map(|x| x.eq_ignore_ascii_case("wav"))
+                    .unwrap_or(false)
+        })?;
+        for p in &files {
+            let stem = p.file_stem().unwrap().to_string_lossy().to_string();
+            let (audio, sr) = read_mono_wav(p)?;
+            let audio = resample(&audio, sr, TARGET_SR);
+            let n_full = audio.len() / win;
+            for w in 0..n_full {
+                let start = w * win;
+                out.push(DroneClip {
+                    sample: Sample {
+                        id: format!("local/{model}/{stem}#{w}"),
+                        samples: audio[start..start + win].to_vec(),
+                        sample_rate: TARGET_SR,
+                        label: 1,
+                    },
+                    model: model.clone(),
+                });
+            }
+            if n_full == 0 && audio.len() >= win / 2 && !audio.is_empty() {
+                out.push(DroneClip {
+                    sample: Sample {
+                        id: format!("local/{model}/{stem}#0"),
+                        samples: audio.clone(),
+                        sample_rate: TARGET_SR,
+                        label: 1,
+                    },
+                    model: model.clone(),
+                });
+            }
         }
-        let rem = audio.len() - n_full * win;
-        if made == 0 && rem >= win / 2 && !audio.is_empty() {
-            out.push(DroneClip {
-                sample: Sample {
-                    id: format!("dv/{stem}#0"),
-                    samples: audio.clone(),
-                    sample_rate: TARGET_SR,
-                    label: 1,
-                },
-                brand: brand.clone(),
-            });
-        }
+    }
+    if out.is_empty() {
+        return Err(format!("no usable WAVs under {}", root.display()).into());
     }
     Ok(out)
 }
@@ -216,4 +221,39 @@ pub fn neg_classes() -> (Vec<String>, Vec<String>) {
             .collect(),
         NEG_CONTROL_CLASSES.iter().map(|s| s.to_string()).collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_wav(path: &Path, secs: f32, sr: u32) {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: sr,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(path, spec).unwrap();
+        for i in 0..(secs * sr as f32) as usize {
+            w.write_sample(((i as f32 * 0.05).sin() * 8000.0) as i16)
+                .unwrap();
+        }
+        w.finalize().unwrap();
+    }
+
+    #[test]
+    fn model_dirs_load_per_model() {
+        let root = std::env::temp_dir().join(format!("drone_cnn_models_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("m1")).unwrap();
+        std::fs::create_dir_all(root.join("m2")).unwrap();
+        write_wav(&root.join("m1").join("a.wav"), 2.0, 16_000);
+        write_wav(&root.join("m2").join("b.wav"), 1.2, 44_100);
+        let clips = load_model_dirs(&root).unwrap();
+        assert_eq!(clips.iter().filter(|c| c.model == "m1").count(), 2);
+        assert_eq!(clips.iter().filter(|c| c.model == "m2").count(), 1);
+        assert!(clips.iter().all(|c| c.sample.label == 1));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

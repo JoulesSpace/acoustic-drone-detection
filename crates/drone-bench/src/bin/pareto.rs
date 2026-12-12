@@ -28,8 +28,9 @@ use std::time::Instant;
 
 use clap::Parser;
 use drone_bench::approaches;
-use drone_bench::dataset::{Dataset, Sample};
+use drone_bench::dataset::{group_ids, kfold_eval_order, Dataset, Sample};
 use drone_bench::metrics::{best_f1, roc_auc};
+use drone_bench::rigor::{self, DatasetMeta, MetricCis, RunMeta};
 use drone_bench::Approach;
 use drone_dsp::FRAME_SIZE;
 use serde::Serialize;
@@ -74,6 +75,12 @@ struct Cli {
     /// Output JSON path.
     #[arg(long, default_value = "benchmarks/results/pareto.json")]
     out: PathBuf,
+    /// Bootstrap resamples for the 95% CIs (0 disables them).
+    #[arg(long, default_value_t = rigor::DEFAULT_N_BOOT)]
+    n_boot: usize,
+    /// Bootstrap RNG seed (independent of `--seed`).
+    #[arg(long, default_value_t = rigor::DEFAULT_BOOT_SEED)]
+    boot_seed: u32,
 }
 
 /// Hardware tier an approach is targeted at.
@@ -168,6 +175,13 @@ struct ParetoRow {
     mean_infer_ms: f64,
     /// Whether this approach is on the speed/accuracy Pareto frontier.
     pareto_frontier: bool,
+    /// Bootstrap 95% CIs for ROC-AUC, and recall / F1 at threshold 0.5
+    /// (schema v2; note `f1` above is the best-threshold F1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ci: Option<MetricCis>,
+    /// Run provenance (schema v2). Repeated per row because this file is a
+    /// top-level JSON array and must stay one for existing consumers.
+    run_meta: RunMeta,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -179,6 +193,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         let manifest = cli.data.join(&cli.manifest);
         println!("loading dataset from {}", manifest.display());
+        rigor::guard_coverage(&cli.data)?;
         Dataset::load_csv(&cli.data, &manifest)?
     };
     if dataset.is_empty() {
@@ -204,12 +219,55 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(|a| a.name().to_string())
         .collect();
 
+    let run_meta = RunMeta::new(
+        "pareto",
+        cli.seed,
+        vec![if cli.synth {
+            DatasetMeta::from_samples(
+                "synthetic",
+                "train+test",
+                std::path::Path::new("-"),
+                &dataset.samples,
+                rigor::subsets::SYNTH,
+            )
+        } else {
+            DatasetMeta::from_samples(
+                "DADS",
+                "train+test",
+                &cli.data,
+                &dataset.samples,
+                &format!(
+                    "{}; {}",
+                    rigor::subsets::for_folder(&cli.data.display().to_string()),
+                    if kfold > 1 {
+                        format!("{kfold}-fold CV, pooled out-of-fold")
+                    } else {
+                        format!("stratified split, train_frac {}", cli.train_frac)
+                    }
+                ),
+            )
+        }],
+    );
+
+    // Recording group of each scored clip, in scoring order (grouped bootstrap).
+    let eval_groups: Vec<usize> = if kfold > 1 {
+        let folds = dataset.group_folds(kfold, cli.seed);
+        group_ids(
+            kfold_eval_order(&folds, kfold)
+                .into_iter()
+                .map(|i| dataset.samples[i].id.as_str()),
+        )
+    } else {
+        let (_tr, te) = dataset.group_split(cli.train_frac, cli.seed);
+        group_ids(te.iter().map(|s| s.id.as_str()))
+    };
+
     let mut rows: Vec<ParetoRow> = Vec::with_capacity(names.len());
     for name in &names {
         let (scored, infer_secs, audio_secs, frames) = if kfold > 1 {
             measure_kfold(&dataset, kfold, name, repeats, cli.seed)
         } else {
-            let (train, test) = dataset.split(cli.train_frac, cli.seed);
+            let (train, test) = dataset.group_split(cli.train_frac, cli.seed);
             let mut approach = instantiate(name);
             approach.fit(&train);
             measure(approach.as_ref(), &test, repeats)
@@ -243,6 +301,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             cost_rank,
             mean_infer_ms,
             pareto_frontier: false,
+            ci: (cli.n_boot > 0).then(|| {
+                rigor::bootstrap_cis_grouped(
+                    &scored,
+                    &eval_groups,
+                    "recording-group",
+                    0.5,
+                    cli.n_boot,
+                    cli.boot_seed,
+                )
+            }),
+            run_meta: run_meta.clone(),
         });
     }
 
@@ -310,27 +379,8 @@ fn measure_kfold(
     repeats: usize,
     seed: u32,
 ) -> (Vec<(f32, u8)>, f64, f64, f64) {
-    let mut fold_of = vec![0usize; ds.samples.len()];
-    let mut rng = seed.max(1);
-    for class in [0u8, 1u8] {
-        let mut idx: Vec<usize> = ds
-            .samples
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.label == class)
-            .map(|(i, _)| i)
-            .collect();
-        for i in (1..idx.len()).rev() {
-            rng ^= rng << 13;
-            rng ^= rng >> 17;
-            rng ^= rng << 5;
-            let j = (rng as usize) % (i + 1);
-            idx.swap(i, j);
-        }
-        for (rank, &i) in idx.iter().enumerate() {
-            fold_of[i] = rank % k;
-        }
-    }
+    // Group-disjoint folds: a recording never sits in train and test.
+    let fold_of = ds.group_folds(k, seed);
 
     let mut out = Vec::with_capacity(ds.samples.len());
     let (mut infer_secs, mut audio_secs, mut frames) = (0.0_f64, 0.0_f64, 0.0_f64);

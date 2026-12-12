@@ -1,18 +1,16 @@
 //! `sentry` - a RECALL-FIRST ensemble tuned to catch UNSEEN drone models.
 //!
 //! ## Motivation
-//! Our leakage-proof `heldout32` eval (32 drone makes/models that are NOT in
-//! DADS) showed that no single detector catches every unseen drone, and that the
-//! strongest generalizers key on *different physical cues*:
+//! Held-out evals on drones that are NOT in DADS show that no single detector
+//! catches every unseen drone, and that the strongest generalizers key on
+//! *different physical cues*:
 //!
-//! * `hps`                  - harmonic-comb structure (blade-pass + harmonics),
-//!   the current best (recall ~0.72 / ROC-AUC ~0.855 on unseen drones).
+//! * `hps`                  - harmonic-comb structure (blade-pass + harmonics).
 //! * `envelope_periodicity` - the periodic amplitude modulation of the rotor,
-//!   an *envelope-domain* cue orthogonal to the spectral comb (AUC ~0.812).
+//!   an *envelope-domain* cue orthogonal to the spectral comb.
 //! * `feature_fusion`       - a broad MFCC + spectral + harmonic + cepstral
-//!   logistic-regression classifier (AUC ~0.758).
-//! * `mfcc_lr`              - the classic mel-cepstral timbre fingerprint
-//!   (AUC ~0.692).
+//!   logistic-regression classifier.
+//! * `mfcc_lr`              - the classic mel-cepstral timbre fingerprint.
 //!
 //! Because different members catch partly-DIFFERENT unseen drones, an ensemble
 //! that fires when ANY strong, diverse generalizer is confident should catch the
@@ -21,7 +19,7 @@
 //!
 //! ## Composition is fixed A-PRIORI (honesty)
 //! The member set is chosen on physical-diversity / high-AUC grounds BEFORE
-//! seeing any held-out result, and is NOT tuned on the `heldout32` data. The only
+//! seeing any held-out result, and is NOT tuned on any held-out test data. The only
 //! data-driven choice happens entirely on a DADS-internal calibration slice (see
 //! `fit`); the unseen-drone test set is never used for any decision here.
 //!
@@ -58,10 +56,10 @@ use super::{
 const TARGET_FPR: f32 = 0.10;
 
 /// Held-out fraction of the train set used to choose/calibrate the combiner.
-/// A deterministic stride pattern (no RNG) carves out roughly this fraction
-/// within each class, keeping both classes represented.
+/// A deterministic hash bucket per recording group (no RNG) carves out roughly
+/// this fraction within each class.
 const HOLDOUT_STRIDE: usize = 10;
-/// Ranks with `rank % HOLDOUT_STRIDE >= HOLDOUT_KEEP` go to the held-out slice
+/// Groups with `bucket >= HOLDOUT_KEEP` go to the held-out slice
 /// (~30%); the rest (~70%) is used to fit the members for combiner selection.
 const HOLDOUT_KEEP: usize = 7;
 
@@ -174,14 +172,15 @@ impl Approach for Sentry {
             return;
         }
 
-        // --- Deterministic, stratified fit / held-out split (no RNG) ----------
-        // Within each class, walk samples in order and assign by a fixed stride
-        // pattern so both parts retain both classes when present.
+        // --- Group-disjoint, deterministic fit / held-out split (no RNG) ------
+        // Each recording group goes wholly to the fit part or the held-out slice
+        // by a hash bucket, so the operating point is not picked on segments of
+        // recordings the members were fit on.
         let mut fit_part: Vec<Sample> = Vec::new();
         let mut holdout: Vec<Sample> = Vec::new();
         for class in [0u8, 1u8] {
-            for (rank, s) in train.iter().filter(|s| s.label == class).enumerate() {
-                if rank % HOLDOUT_STRIDE < HOLDOUT_KEEP {
+            for s in train.iter().filter(|s| s.label == class) {
+                if crate::dataset::group_bucket(&s.id, HOLDOUT_STRIDE) < HOLDOUT_KEEP {
                     fit_part.push(s.clone());
                 } else {
                     holdout.push(s.clone());

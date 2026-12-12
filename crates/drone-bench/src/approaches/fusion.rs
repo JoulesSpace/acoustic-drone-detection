@@ -33,7 +33,7 @@ const L2: f32 = 1e-4;
 /// Fraction of the train set used to fit the bases (part A); the rest (part B)
 /// trains the meta-model.
 const PART_A_STRIDE: usize = 10;
-/// Items with `index % PART_A_STRIDE < PART_A_CUT` go to part A (~70%).
+/// Groups with `bucket % PART_A_STRIDE < PART_A_CUT` go to part A (~70%).
 const PART_A_CUT: usize = 7;
 
 /// Logistic-regression meta-model stacking the classic base approaches.
@@ -87,14 +87,16 @@ impl Approach for Fusion {
             return;
         }
 
-        // --- Stratified, deterministic A/B split (no RNG) ---------------------
-        // Within each class, walk samples in order and assign by a fixed stride
-        // pattern so both A and B retain both classes when present.
+        // --- Group-disjoint, deterministic A/B split (no RNG) -----------------
+        // Each recording group (see `dataset::recording_key`) goes wholly to A
+        // or B by a hash bucket, so the stacker is never fit on segments of the
+        // recordings its members were trained on. Clips without group info are
+        // their own group.
         let mut a: Vec<Sample> = Vec::new();
         let mut b: Vec<Sample> = Vec::new();
         for class in [0u8, 1u8] {
-            for (rank, s) in train.iter().filter(|s| s.label == class).enumerate() {
-                if rank % PART_A_STRIDE < PART_A_CUT {
+            for s in train.iter().filter(|s| s.label == class) {
+                if crate::dataset::group_bucket(&s.id, PART_A_STRIDE) < PART_A_CUT {
                     a.push(s.clone());
                 } else {
                     b.push(s.clone());

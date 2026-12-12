@@ -1,7 +1,7 @@
 //! The mel-spectrogram CNN: a compact 2-conv-block convolutional classifier,
 //! the upstream-literature representative.
 //!
-//! Architecture (deliberately small, matching the Al-Emadi / MDPI family):
+//! Architecture (deliberately small, matching the upstream drone-audio CNN family):
 //!   input  : 1 x N_MELS x N_FRAMES   (log-mel image)
 //!   conv1  : 1->8,  3x3, pad 1  -> ReLU -> maxpool 2x2
 //!   conv2  : 8->16, 3x3, pad 1  -> ReLU -> maxpool 2x2

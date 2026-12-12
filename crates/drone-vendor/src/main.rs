@@ -4,8 +4,8 @@
 //! Usage:
 //! ```text
 //! drone-vendor --synth-brands             # deterministic synthetic 12-brand set
-//! drone-vendor --data <dir>               # real audio: class folders OR a flat
-//!                                          # directory of brand-named WAVs
+//! drone-vendor --data <dir>               # local audio: <dir>/<model>/*.wav, or a
+//!                                          # flat directory of model-named WAVs
 //! ```
 //! Writes `benchmarks/results/vendor.json` (confusion matrix, per-class metrics,
 //! id<->brand map, run provenance) and prints a readable per-class table and the
@@ -30,8 +30,9 @@ use drone_vendor::model::SoftmaxClassifier;
     about = "Multi-vendor drone brand/model recognition (the recognition head, scaled to many vendors)."
 )]
 struct Cli {
-    /// Path to a real dataset root: either class subfolders (one per brand) or a
-    /// flat directory of brand-named WAVs (e.g. DJI_Mavic2pro_81.wav).
+    /// Path to a local dataset root: either class subfolders (one per drone
+    /// model, `<dir>/<model>/*.wav`) or a flat directory of model-named WAVs
+    /// (e.g. model_a_81.wav).
     #[arg(long, value_name = "DIR", conflicts_with = "synth_brands")]
     data: Option<PathBuf>,
 

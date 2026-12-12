@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+#
+# GPU image for the frozen-embedding experiment (embeddings/). PyTorch built
+# against CUDA 12.8, the first CUDA line with Blackwell (sm_120) kernels.
+# Kept separate from the Rust images so the toolchains do not mix; the Rust
+# check suite never touches it.
+#
+# Model code: PANNs (Kong et al., MIT licence) is fetched at a pinned commit
+# for its Cnn14_16k / MobileNetV2 class definitions. Pretrained weights are
+# NOT baked in; they are downloaded at run time into the mounted /cache.
+
+FROM python:3.11-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libsndfile1 curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+      torch==2.7.1 torchaudio==2.7.1 \
+      --index-url https://download.pytorch.org/whl/cu128
+
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+
+# PANNs model definitions (MIT), pinned to one upstream commit.
+ARG PANNS_COMMIT=d2f4b8c18eab44737fcc0de1248ae21eb43f6aa4
+RUN mkdir -p /opt/panns \
+ && for f in pytorch/models.py pytorch/pytorch_utils.py LICENSE.MIT; do \
+      curl -fsSL -o "/opt/panns/$(basename $f)" \
+        "https://raw.githubusercontent.com/qiuqiangkong/audioset_tagging_cnn/${PANNS_COMMIT}/$f"; \
+    done
+
+ENV PYTHONPATH=/opt/panns \
+    HF_HOME=/cache/hf \
+    TORCH_HOME=/cache/torch \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /work
+ENTRYPOINT ["python", "-m", "embeddings.run"]

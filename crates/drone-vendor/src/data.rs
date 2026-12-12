@@ -9,14 +9,15 @@
 //!
 //! Two on-disk shapes are accepted, auto-detected by [`VendorDataset::load_dir`]:
 //!
-//! 1. **Class folders** - each immediate subdirectory is a brand, its `*.wav`
-//!    files are the clips (the Al-Emadi / Multiclass_Drone_Audio shape).
-//! 2. **Flat brand-named files** - a single directory of `*.wav` whose
-//!    filenames encode the brand, e.g. `DJI_Mavic2pro_81.wav` (the College of
-//!    Charleston 32-brand visualization set). The trailing `_<index>` is
-//!    stripped to recover the brand name.
+//! 1. **Class folders** (preferred) - each immediate subdirectory is one drone
+//!    model or brand, its `*.wav` files are the clips (the common
+//!    multiclass shape, and the same `<dir>/<model>/*.wav` layout
+//!    `drone-bench`'s `heldout-local` reads).
+//! 2. **Flat model-named files** - a single directory of `*.wav` whose
+//!    filenames encode the model, e.g. `model_a_81.wav`. The trailing
+//!    `_<index>` is stripped to recover the model name.
 //!
-//! Because the flat set ships a single recording per brand, each clip is
+//! When the flat layout holds a single recording per model, each clip is
 //! windowed into fixed-length, non-overlapping **segments**, each treated as an
 //! independent labelled example. This yields a real, honest stratified split.
 //! The caveat - train and test segments come from the same recording, so this
@@ -311,8 +312,7 @@ impl VendorDataset {
 }
 
 /// Recover a brand name from a flat-file stem by stripping a trailing numeric
-/// index, e.g. `DJI_Mavic2pro_81` -> `DJI_Mavic2pro`, `PhenoBee_80` ->
-/// `PhenoBee`. If the last `_`-segment is not all digits the stem is kept whole.
+/// index, e.g. `quad_x_81` -> `quad_x`, `hexa_80` -> `hexa`. If the last `_`-segment is not all digits the stem is kept whole.
 fn brand_from_stem(stem: &str) -> String {
     match stem.rsplit_once('_') {
         Some((head, tail)) if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) => {
@@ -372,11 +372,11 @@ mod tests {
 
     #[test]
     fn brand_from_stem_strips_numeric_index() {
-        assert_eq!(brand_from_stem("DJI_Mavic2pro_81"), "DJI_Mavic2pro");
-        assert_eq!(brand_from_stem("PhenoBee_80"), "PhenoBee");
-        assert_eq!(brand_from_stem("Syma_X5SW_68"), "Syma_X5SW");
+        assert_eq!(brand_from_stem("quad_x_81"), "quad_x");
+        assert_eq!(brand_from_stem("hexa_80"), "hexa");
+        assert_eq!(brand_from_stem("toy_mini_v2_68"), "toy_mini_v2");
         // No trailing numeric segment: kept whole.
-        assert_eq!(brand_from_stem("PhenoBee"), "PhenoBee");
+        assert_eq!(brand_from_stem("hexa"), "hexa");
     }
 
     #[test]

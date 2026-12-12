@@ -9,6 +9,7 @@ pub mod approach;
 pub mod approaches;
 pub mod dataset;
 pub mod metrics;
+pub mod rigor;
 pub mod util;
 
 pub use approach::Approach;

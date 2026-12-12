@@ -14,6 +14,7 @@
 #   docker compose run --rm dev            # runs the full check suite
 #   docker compose run --rm bench          # run the benchmark (synthetic data)
 #   docker compose run --rm plot           # render plots from results JSON
+#   docker compose run --rm embed bench    # GPU embedding experiment (embeddings/)
 #
 # Convenience: scripts/bench.sh runs bench then plot in one go.
 
@@ -78,6 +79,41 @@ services:
     volumes:
       - ./:/work
     command: ["--per-class", "300"]
+
+  # GPU experiment: frozen pretrained audio embeddings + logistic head on the
+  # xeval / heldoutdas (and optional heldout-local) protocols (see embeddings/run.py).
+  # Needs an NVIDIA GPU + container toolkit; Blackwell needs the cu128 image.
+  # Data is mounted read-only; weights + embedding cache go to a gitignored
+  # folder. Override the host paths with DATA_DIR / LOCAL_MODELS_DIR /
+  # XEVAL_POSITIVES_DIR / EMBED_CACHE (LOCAL_MODELS_DIR: optional local recordings,
+  # one sub-folder per drone model; XEVAL_POSITIVES_DIR: optional local folder of
+  # drone recordings for the xeval protocol).
+  #   docker compose run --rm embed extract --model cnn14_16k
+  #   docker compose run --rm embed bench
+  embed:
+    build:
+      context: ./embeddings
+      dockerfile: ../docker/Dockerfile.embed
+    image: drone-embed:cu128
+    working_dir: /work
+    volumes:
+      - ./:/work
+      - ${DATA_DIR:-./data}:/data:ro
+      - ${LOCAL_MODELS_DIR:-./data/local-models}:/local:ro
+      - ${XEVAL_POSITIVES_DIR:-./data/xeval-positives}:/xeval-pos:ro
+      - ${EMBED_CACHE:-./workspace/embed-cache}:/cache
+    shm_size: "2gb"
+    # Plain default bridge: no per-project network needed (avoids "address
+    # pools fully subnetted" on hosts running many compose projects).
+    network_mode: bridge
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: ["--help"]
 
 volumes:
   cargo-registry:

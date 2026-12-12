@@ -35,8 +35,9 @@ use std::f32::consts::PI;
 use std::path::PathBuf;
 
 use clap::Parser;
-use drone_bench::dataset::{Dataset, Sample};
+use drone_bench::dataset::{group_ids, Dataset, Sample};
 use drone_bench::metrics::{evaluate, Metrics};
+use drone_bench::rigor::{self, DatasetMeta, MetricCis, RunMeta};
 use drone_bench::{approaches, Approach};
 use serde::Serialize;
 
@@ -88,6 +89,12 @@ struct Cli {
     /// Output JSON path.
     #[arg(long, default_value = "benchmarks/results/ratesweep.json")]
     out: PathBuf,
+    /// Bootstrap resamples for the 95% CIs (0 disables them).
+    #[arg(long, default_value_t = rigor::DEFAULT_N_BOOT)]
+    n_boot: usize,
+    /// Bootstrap RNG seed (independent of `--seed`).
+    #[arg(long, default_value_t = rigor::DEFAULT_BOOT_SEED)]
+    boot_seed: u32,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -111,6 +118,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let manifest_path = cli.data.join(&cli.manifest);
     println!("=== ratesweep: sample-rate + bit-depth robustness on DADS ===");
     println!("loading dataset from {}", manifest_path.display());
+    rigor::guard_coverage(&cli.data)?;
     let ds = Dataset::load_csv(&cli.data, &manifest_path)?;
     if ds.is_empty() {
         return Err("dataset is empty".into());
@@ -131,7 +139,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // One stratified split, reused across every condition so the test set is
     // identical and the curves are directly comparable.
-    let (train, test) = ds.split(cli.train_frac, cli.seed);
+    let (train, test) = ds.group_split(cli.train_frac, cli.seed);
+    let test_groups = group_ids(test.iter().map(|s| s.id.as_str()));
 
     let mut rate_rows: Vec<RateRow> = Vec::new();
     let mut bit_rows: Vec<BitRow> = Vec::new();
@@ -154,13 +163,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         });
         let bin_hz = rate as f32 / 1024.0;
         for det in &detectors {
-            let m = run_one(det, &train_r, &test_r, cli.threshold);
+            let (m, ci) = run_one(det, &train_r, &test_r, &test_groups, &cli);
             print_row(&format!("{rate}"), det, &m);
             rate_rows.push(RateRow {
                 rate_hz: rate,
                 bin_hz,
                 detector: det.clone(),
                 metrics: m,
+                ci,
             });
         }
     }
@@ -194,13 +204,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             label: s.label,
         });
         for det in &detectors {
-            let m = run_one(det, &train_q, &test_q, cli.threshold);
+            let (m, ci) = run_one(det, &train_q, &test_q, &test_groups, &cli);
             print_row(&format!("{bits}"), det, &m);
             bit_rows.push(BitRow {
                 bits,
                 levels: 1u32 << (bits - 1),
                 detector: det.clone(),
                 metrics: m,
+                ci,
             });
         }
     }
@@ -224,6 +235,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         bits: BITS.to_vec(),
         rate_sweep: rate_rows,
         bit_sweep: bit_rows,
+        run_meta: RunMeta::new(
+            "ratesweep",
+            cli.seed,
+            vec![
+                DatasetMeta::from_samples(
+                    "DADS",
+                    "train",
+                    &cli.data,
+                    &train,
+                    rigor::subsets::for_folder(&cli.data.display().to_string()),
+                ),
+                DatasetMeta::from_samples(
+                    "DADS",
+                    "test",
+                    &cli.data,
+                    &test,
+                    rigor::subsets::for_folder(&cli.data.display().to_string()),
+                ),
+            ],
+        ),
     };
 
     if let Some(parent) = cli.out.parent() {
@@ -242,8 +273,15 @@ fn instantiate(name: &str) -> Box<dyn Approach> {
         .unwrap_or_else(|| panic!("unknown approach {name}"))
 }
 
-/// Fit on `train`, score `test`, return the metric bundle at `threshold`.
-fn run_one(name: &str, train: &[Sample], test: &[Sample], threshold: f32) -> Metrics {
+/// Fit on `train`, score `test`, return the metric bundle at the CLI threshold
+/// plus its bootstrap CIs.
+fn run_one(
+    name: &str,
+    train: &[Sample],
+    test: &[Sample],
+    test_groups: &[usize],
+    cli: &Cli,
+) -> (Metrics, Option<MetricCis>) {
     let mut approach = instantiate(name);
     approach.fit(train);
     let scored: Vec<(f32, u8)> = test
@@ -255,7 +293,17 @@ fn run_one(name: &str, train: &[Sample], test: &[Sample], threshold: f32) -> Met
             )
         })
         .collect();
-    evaluate(&scored, threshold)
+    let ci = (cli.n_boot > 0).then(|| {
+        rigor::bootstrap_cis_grouped(
+            &scored,
+            test_groups,
+            "recording-group",
+            cli.threshold,
+            cli.n_boot,
+            cli.boot_seed,
+        )
+    });
+    (evaluate(&scored, cli.threshold), ci)
 }
 
 /// Map a transform over a clip slice.
@@ -406,6 +454,9 @@ struct RateRow {
     detector: String,
     #[serde(flatten)]
     metrics: Metrics,
+    /// Bootstrap 95% CIs (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ci: Option<MetricCis>,
 }
 
 #[derive(Serialize)]
@@ -416,6 +467,9 @@ struct BitRow {
     detector: String,
     #[serde(flatten)]
     metrics: Metrics,
+    /// Bootstrap 95% CIs (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ci: Option<MetricCis>,
 }
 
 #[derive(Serialize)]
@@ -436,4 +490,6 @@ struct Report {
     bits: Vec<u32>,
     rate_sweep: Vec<RateRow>,
     bit_sweep: Vec<BitRow>,
+    /// Run provenance (schema v2).
+    run_meta: RunMeta,
 }

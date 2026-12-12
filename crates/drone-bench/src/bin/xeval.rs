@@ -7,25 +7,36 @@
 //! fake:
 //!
 //! * **Experiment A - cross-dataset detection.** FIT every approach on the DADS
-//!   *train* split, then TEST on a disjoint corpus: Al-Emadi drone clips as the
-//!   positives and ESC-50 confusable classes as the negatives. Different
-//!   microphones, rooms, drones, and noise - so a high score here is real
-//!   generalization, not memorized recordings. We report ROC-AUC, fixed-threshold
-//!   F1, and calibrated (best-threshold) F1, and compare against the
-//!   in-distribution DADS split so the drop is visible and honest.
+//!   *train* split, then TEST on a separate corpus: a local folder of drone
+//!   recordings (`--positives`) as the positives and ESC-50 confusable classes
+//!   (or a local folder of non-drone recordings, `--negatives`) as the
+//!   negatives. Different microphones, rooms, drones, and noise - so a high
+//!   score here is generalization, not memorized recordings. We report ROC-AUC,
+//!   fixed-threshold F1, and calibrated (best-threshold) F1, and compare against
+//!   the in-distribution DADS split so the drop is visible and honest.
 //!
 //! * **Experiment B - hard-negative confusion.** At one fixed operating
 //!   threshold, for the top detectors, report the false-positive rate (fraction
-//!   of clips called "drone") per ESC-50 class. This exposes *which* sounds fool
+//!   of clips called "drone") per negative class (ESC-50 class or `--negatives`
+//!   sub-folder). This exposes *which* sounds fool
 //!   *which* methods: harmonic/rotor confounders (helicopter, airplane, engine,
 //!   chainsaw) vs. broadband ones (wind, crackling_fire) vs. unrelated controls.
+//!
+//! ## Input
+//! No test recordings ship with the repo and `--positives` has no default: point
+//! it at any folder of drone recordings that are NOT in DADS (WAVs, searched
+//! recursively, cut into 1 s windows). Without it the bin prints a note and
+//! exits cleanly without writing a result. The public held-out test is
+//! `heldoutdas` (DroneAudioSet, both classes outside DADS); DADS train clips
+//! whose audio is identical to a test clip are dropped with their recording
+//! groups, whatever the test folders are.
 //!
 //! Reuses the harness contract verbatim: `drone_bench::{approaches, dataset,
 //! metrics, util, Approach}`. The only new audio plumbing is a resampler, since
 //! ESC-50 is 44.1 kHz and the pipeline is tuned for 16 kHz.
 //!
 //! ## Resampling choice (documented, per the task)
-//! ESC-50 clips are 44.1 kHz; DADS and Al-Emadi are 16 kHz. To make ESC-50
+//! ESC-50 clips are 44.1 kHz; DADS is 16 kHz. To make ESC-50
 //! comparable we resample to 16 kHz with an **anti-aliased rational resampler**:
 //! a single-pass linear interpolation at the target rate, preceded by a simple
 //! moving-average (box) low-pass whose width tracks the decimation ratio
@@ -47,12 +58,20 @@ use clap::Parser;
 use serde::Serialize;
 
 use drone_bench::approaches;
-use drone_bench::dataset::{read_mono_wav, Dataset, Sample};
+use drone_bench::dataset::{
+    drop_test_duplicates, load_wav_folder, read_mono_wav, recording_groups, Dataset, FolderClip,
+    Sample,
+};
 use drone_bench::metrics::evaluate;
+use drone_bench::rigor::{self, DatasetMeta, MetricCis, RunMeta};
 use drone_bench::Approach;
 
 /// Target sample rate the 16 kHz-tuned pipeline expects.
 const TARGET_SR: u32 = 16_000;
+
+/// Window length (samples) local recordings are cut into: 1 s, the DADS clip
+/// granularity the detectors were tuned around.
+const WINDOW: usize = TARGET_SR as usize;
 
 /// ESC-50 classes we treat as hard NEGATIVES. The first group is acoustically
 /// confusable with rotor/engine drone audio (harmonic / mechanical), the second
@@ -84,10 +103,18 @@ struct Cli {
     /// DADS manifest filename inside `--dads`.
     #[arg(long, default_value = "labels.csv")]
     dads_manifest: String,
-    /// Al-Emadi root containing `Binary_Drone_Audio/yes_drone` (TEST positives).
-    #[arg(long, default_value = "workspace/al-emadi")]
-    alemadi: PathBuf,
-    /// ESC-50 root containing `audio/` and `meta/esc50.csv` (TEST negatives).
+    /// Folder of local drone recordings NOT in DADS (TEST positives; WAVs,
+    /// searched recursively, cut into 1 s windows). No default: without it the
+    /// bin skips cleanly.
+    #[arg(long, value_name = "DIR")]
+    positives: Option<PathBuf>,
+    /// Optional folder of local non-drone recordings (TEST negatives; WAVs,
+    /// searched recursively, one sub-folder per class for the FPR table).
+    /// Replaces the ESC-50 negatives when given.
+    #[arg(long, value_name = "DIR")]
+    negatives: Option<PathBuf>,
+    /// ESC-50 root containing `audio/` and `meta/esc50.csv` (TEST negatives
+    /// unless `--negatives` is given).
     #[arg(long, default_value = "workspace/esc50")]
     esc50: PathBuf,
     /// Fraction of each DADS class used for training (the rest is the
@@ -97,7 +124,7 @@ struct Cli {
     /// Fixed decision threshold for headline confusion + the per-class FPR table.
     #[arg(long, default_value_t = 0.5)]
     threshold: f32,
-    /// Cap on Al-Emadi positive clips loaded (deterministic stride subsample).
+    /// Cap on positive windows loaded (deterministic stride subsample).
     /// 0 = use all.
     #[arg(long, default_value_t = 600)]
     max_pos: usize,
@@ -114,6 +141,12 @@ struct Cli {
     /// per-confounder FPR table.
     #[arg(long, default_value_t = 4)]
     top: usize,
+    /// Bootstrap resamples for the 95% CIs (0 disables them).
+    #[arg(long, default_value_t = rigor::DEFAULT_N_BOOT)]
+    n_boot: usize,
+    /// Bootstrap RNG seed (independent of `--seed`).
+    #[arg(long, default_value_t = rigor::DEFAULT_BOOT_SEED)]
+    boot_seed: u32,
 }
 
 // ----------------------------------------------------------------------------
@@ -174,50 +207,22 @@ fn box_lowpass(x: &[f32], width: usize) -> Vec<f32> {
 // Dataset loading for the cross-dataset test set.
 // ----------------------------------------------------------------------------
 
-/// Load Al-Emadi drone clips (`Binary_Drone_Audio/yes_drone/*.wav`) as positives.
-/// Deterministic stride subsample to `max` if `max > 0`.
-fn load_alemadi_positives(root: &Path, max: usize) -> Result<Vec<Sample>, Box<dyn Error>> {
-    let dir = root.join("Binary_Drone_Audio").join("yes_drone");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .map_err(|e| format!("reading {}: {e}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().map(|x| x == "wav").unwrap_or(false))
-        .collect();
-    files.sort(); // deterministic order
-    let stride = if max > 0 && files.len() > max {
-        files.len().div_ceil(max)
-    } else {
-        1
-    };
-    let mut out = Vec::new();
-    for p in files
-        .iter()
-        .step_by(stride)
-        .take(if max > 0 { max } else { usize::MAX })
-    {
-        let (audio, sr) = read_mono_wav(p)?;
-        let audio = resample(&audio, sr, TARGET_SR);
-        out.push(Sample {
-            id: format!("alemadi/{}", p.file_name().unwrap().to_string_lossy()),
-            samples: audio,
-            sample_rate: TARGET_SR,
-            label: 1,
-        });
-    }
-    Ok(out)
-}
-
-/// One ESC-50 negative clip, carrying its class so we can build the per-class
-/// FPR table later.
-struct EscClip {
-    sample: Sample,
-    category: String,
+/// Load a local WAV folder as 1 s windows at 16 kHz (see `load_wav_folder`).
+fn load_local(
+    root: &Path,
+    label: u8,
+    prefix: &str,
+    max: usize,
+) -> Result<Vec<FolderClip>, Box<dyn Error>> {
+    load_wav_folder(root, label, prefix, WINDOW, TARGET_SR, max, |x, sr| {
+        resample(x, sr, TARGET_SR)
+    })
 }
 
 /// Load ESC-50 clips for the chosen negative classes (hard + extra), resampled
 /// to 16 kHz. `per_class` caps clips per class (ESC-50 has 40). Deterministic by
 /// filename sort.
-fn load_esc50_negatives(root: &Path, per_class: usize) -> Result<Vec<EscClip>, Box<dyn Error>> {
+fn load_esc50_negatives(root: &Path, per_class: usize) -> Result<Vec<FolderClip>, Box<dyn Error>> {
     let meta = root.join("meta").join("esc50.csv");
     let text =
         std::fs::read_to_string(&meta).map_err(|e| format!("reading {}: {e}", meta.display()))?;
@@ -258,7 +263,7 @@ fn load_esc50_negatives(root: &Path, per_class: usize) -> Result<Vec<EscClip>, B
             let p = audio_dir.join(&f);
             let (audio, sr) = read_mono_wav(&p)?;
             let audio = resample(&audio, sr, TARGET_SR);
-            out.push(EscClip {
+            out.push(FolderClip {
                 sample: Sample {
                     id: format!("esc50/{category}/{f}"),
                     samples: audio,
@@ -280,7 +285,7 @@ fn load_esc50_negatives(root: &Path, per_class: usize) -> Result<Vec<EscClip>, B
 struct ApproachXEval {
     approach: String,
     description: String,
-    /// Cross-dataset (DADS-train → Al-Emadi/ESC-50) metrics.
+    /// Cross-dataset (DADS-train → local positives + negatives) metrics.
     cross_roc_auc: f32,
     cross_f1: f32,
     cross_f1_best: f32,
@@ -298,6 +303,12 @@ struct ApproachXEval {
     roc_auc_drop: f32,
     f1_best_drop: f32,
     mean_infer_ms: f64,
+    /// Bootstrap 95% CIs on the cross-dataset test (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cross_ci: Option<MetricCis>,
+    /// Bootstrap 95% CIs on the in-distribution DADS split (schema v2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    indist_ci: Option<MetricCis>,
 }
 
 #[derive(Serialize)]
@@ -313,7 +324,7 @@ struct DetectorFpr {
     approach: String,
     /// Per-class FPR at the fixed threshold, ordered by FPR descending.
     per_class: Vec<ClassFpr>,
-    /// Overall FPR across all ESC-50 negatives at the fixed threshold.
+    /// Overall FPR across all negatives at the fixed threshold.
     overall_fpr: f32,
 }
 
@@ -327,11 +338,19 @@ struct XEvalReport {
     n_dads_indist_test: usize,
     n_cross_pos: usize,
     n_cross_neg: usize,
-    hard_neg_classes: Vec<String>,
-    extra_neg_classes: Vec<String>,
+    /// `"esc50"` or `"local"` (from `--negatives`).
+    negatives_source: &'static str,
+    /// Negative classes in the test set (ESC-50 classes or local sub-folders).
+    neg_classes: Vec<String>,
     resampling: &'static str,
     experiment_a_cross_dataset: Vec<ApproachXEval>,
     experiment_b_confusion: Vec<DetectorFpr>,
+    /// DADS train clips identical to a test clip, and clips dropped with
+    /// their recording groups (schema v2).
+    train_duplicates_of_test: usize,
+    train_dropped_for_overlap: usize,
+    /// Run provenance (schema v2).
+    run_meta: RunMeta,
 }
 
 // ----------------------------------------------------------------------------
@@ -358,6 +377,14 @@ fn score_samples(approach: &dyn Approach, samples: &[Sample]) -> (Vec<(f32, u8)>
 
 fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
+    let Some(positives) = cli.positives.clone() else {
+        println!(
+            "xeval skipped: no --positives <dir> given. Point it at a local folder of drone \
+             recordings that are not in DADS (optionally --negatives <dir> for local non-drone \
+             recordings; ESC-50 otherwise). The public held-out test is heldoutdas."
+        );
+        return Ok(());
+    };
 
     // --- TRAIN source: DADS, split into train + an in-distribution test half. ---
     let dads_manifest = cli.dads.join(&cli.dads_manifest);
@@ -365,11 +392,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         "loading DADS (train source) from {}",
         dads_manifest.display()
     );
+    rigor::guard_coverage(&cli.dads)?;
     let dads = Dataset::load_csv(&cli.dads, &dads_manifest)?;
     if dads.is_empty() {
         return Err("DADS dataset is empty".into());
     }
-    let (train, indist_test) = dads.split(cli.train_frac, cli.seed);
+    let (train, indist_test) = dads.group_split(cli.train_frac, cli.seed);
     println!(
         "DADS: {} clips ({} pos) -> {} train / {} in-distribution test",
         dads.len(),
@@ -378,39 +406,73 @@ fn main() -> Result<(), Box<dyn Error>> {
         indist_test.len()
     );
 
-    // --- TEST corpus: Al-Emadi positives + ESC-50 hard negatives. ---
-    println!("loading Al-Emadi positives from {}", cli.alemadi.display());
-    let pos = load_alemadi_positives(&cli.alemadi, cli.max_pos)?;
-    println!("loading ESC-50 negatives from {}", cli.esc50.display());
-    let esc = load_esc50_negatives(&cli.esc50, cli.per_class)?;
+    // --- TEST corpus: local positives + ESC-50 (or local) negatives. ---
+    println!("loading local drone positives from {}", positives.display());
+    let pos: Vec<Sample> = load_local(&positives, 1, "pos", cli.max_pos)?
+        .into_iter()
+        .map(|c| c.sample)
+        .collect();
+    let (esc, negatives_source, neg_root) = match &cli.negatives {
+        Some(dir) => {
+            println!("loading local negatives from {}", dir.display());
+            (load_local(dir, 0, "neg", 0)?, "local", dir.clone())
+        }
+        None => {
+            println!("loading ESC-50 negatives from {}", cli.esc50.display());
+            (
+                load_esc50_negatives(&cli.esc50, cli.per_class)?,
+                "esc50",
+                cli.esc50.clone(),
+            )
+        }
+    };
     if pos.is_empty() || esc.is_empty() {
-        return Err("cross-dataset test set is empty (check --alemadi / --esc50)".into());
+        return Err(
+            "cross-dataset test set is empty (check --positives / --negatives / --esc50)".into(),
+        );
     }
+    let neg_classes: Vec<String> = esc
+        .iter()
+        .map(|c| c.category.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
     // Flat negative samples for scoring, plus a category lookup for Exp. B.
     let neg: Vec<Sample> = esc.iter().map(|c| c.sample.clone()).collect();
     let mut cross_test: Vec<Sample> = Vec::with_capacity(pos.len() + neg.len());
     cross_test.extend(pos.iter().cloned());
     cross_test.extend(neg.iter().cloned());
     println!(
-        "cross-dataset test: {} positives (Al-Emadi) + {} negatives (ESC-50, {} classes)",
+        "cross-dataset test: {} positive windows + {} negatives ({negatives_source}, {} classes)",
         pos.len(),
         neg.len(),
-        HARD_NEG_CLASSES.len() + EXTRA_NEG_CLASSES.len()
+        neg_classes.len()
     );
 
+    // Drop DADS training clips (and their recording groups) whose audio is
+    // identical to a test clip: DADS merges other public sets (ESC-50 among
+    // them), and a local folder may overlap it too.
+    let (train, n_dup, n_dropped) = drop_test_duplicates(train, &[&cross_test]);
+    println!(
+        "dedup: {n_dup} DADS train clips identical to or from the same recording as test clips; dropped {n_dropped} \
+         (their whole recording groups)"
+    );
+    let train_dedup = (n_dup, n_dropped);
     let registry: Vec<(String, String)> = approaches::all()
         .iter()
         .map(|a| (a.name().to_string(), a.description().to_string()))
         .collect();
 
     // ---- Experiment A: cross-dataset, with in-distribution comparison. ----
-    println!("\n=== Experiment A: cross-dataset detection (DADS-train -> Al-Emadi/ESC-50) ===");
+    println!("\n=== Experiment A: cross-dataset detection (DADS-train -> local test set) ===");
     println!(
         "{:<20} {:>9} {:>7} {:>7} | {:>9} {:>7} | {:>8} {:>8}",
         "approach", "xROC-AUC", "xF1", "xF1*", "idROC", "idF1*", "dAUC", "dF1*"
     );
     println!("{}", "-".repeat(86));
 
+    let cross_groups = recording_groups(&cross_test);
+    let indist_groups = recording_groups(&indist_test);
     let mut exp_a: Vec<ApproachXEval> = Vec::new();
     // Keep cross-dataset scores per approach for Experiment B.
     let mut cross_scores_by_approach: BTreeMap<String, Vec<(f32, u8)>> = BTreeMap::new();
@@ -462,6 +524,26 @@ fn main() -> Result<(), Box<dyn Error>> {
             roc_auc_drop,
             f1_best_drop,
             mean_infer_ms,
+            cross_ci: (cli.n_boot > 0).then(|| {
+                rigor::bootstrap_cis_grouped(
+                    &cross_scored,
+                    &cross_groups,
+                    "recording (source file / ESC-50 src_file)",
+                    cli.threshold,
+                    cli.n_boot,
+                    cli.boot_seed,
+                )
+            }),
+            indist_ci: (cli.n_boot > 0).then(|| {
+                rigor::bootstrap_cis_grouped(
+                    &indist_scored,
+                    &indist_groups,
+                    "recording-group",
+                    cli.threshold,
+                    cli.n_boot,
+                    cli.boot_seed,
+                )
+            }),
         });
     }
 
@@ -492,7 +574,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // the cross-dataset run instead: negatives are the LAST `neg.len()` entries
     // of `cross_test`, so the tail of each approach's cross scores aligns 1:1.
     println!(
-        "\n=== Experiment B: hard-negative confusion (FPR per ESC-50 class @ threshold {}) ===",
+        "\n=== Experiment B: hard-negative confusion (FPR per negative class @ threshold {}) ===",
         cli.threshold
     );
 
@@ -550,8 +632,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     // ---- Write JSON. ----
     let report = XEvalReport {
         description: "Leakage-honest cross-dataset (A) + hard-negative confusion (B) eval. \
-                      FIT on DADS train; TEST on Al-Emadi drones (pos) + ESC-50 confusable \
-                      classes (neg). In-distribution DADS metrics included for the honest drop.",
+                      FIT on DADS train; TEST on a local folder of drone recordings (pos) + \
+                      ESC-50 confusable classes or a local non-drone folder (neg). \
+                      In-distribution DADS metrics included for the honest drop.",
         target_sample_rate: TARGET_SR,
         threshold: cli.threshold,
         train_frac: cli.train_frac,
@@ -559,11 +642,51 @@ fn main() -> Result<(), Box<dyn Error>> {
         n_dads_indist_test: indist_test.len(),
         n_cross_pos: pos.len(),
         n_cross_neg: neg.len(),
-        hard_neg_classes: HARD_NEG_CLASSES.iter().map(|s| s.to_string()).collect(),
-        extra_neg_classes: EXTRA_NEG_CLASSES.iter().map(|s| s.to_string()).collect(),
+        negatives_source,
+        neg_classes,
         resampling: "44.1k->16k: box low-pass (width floor(src/dst)) + linear interpolation",
         experiment_a_cross_dataset: exp_a,
         experiment_b_confusion: exp_b,
+        train_duplicates_of_test: train_dedup.0,
+        train_dropped_for_overlap: train_dedup.1,
+        run_meta: RunMeta::new(
+            "xeval",
+            cli.seed,
+            vec![
+                DatasetMeta::from_samples("DADS", "train", &cli.dads, &train, rigor::subsets::DADS),
+                DatasetMeta::from_samples(
+                    "DADS",
+                    "test (in-distribution)",
+                    &cli.dads,
+                    &indist_test,
+                    rigor::subsets::DADS,
+                ),
+                DatasetMeta::from_samples(
+                    "local positives",
+                    "test (positives)",
+                    &positives,
+                    &pos,
+                    rigor::subsets::LOCAL_POSITIVES,
+                ),
+                if negatives_source == "local" {
+                    DatasetMeta::from_samples(
+                        "local negatives",
+                        "test (negatives)",
+                        &neg_root,
+                        &neg,
+                        rigor::subsets::LOCAL_NEGATIVES,
+                    )
+                } else {
+                    DatasetMeta::from_samples(
+                        "ESC-50",
+                        "test (negatives)",
+                        &neg_root,
+                        &neg,
+                        rigor::subsets::ESC50,
+                    )
+                },
+            ],
+        ),
     };
     if let Some(parent) = cli.out.parent() {
         std::fs::create_dir_all(parent)?;
