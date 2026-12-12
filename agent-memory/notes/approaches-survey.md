@@ -40,7 +40,7 @@ ROC/PR, not just one threshold.
    cepstral features into one small model; fused beats any single feature.
 
 ## Published SOTA (indicative, NOT a common split - don't rank across rows)
-- Al-Emadi DroneAudioDataset: CNN 92.94%, CRNN 92.22%, RNN 57.16% (STFT).
+- Al-Emadi et al. (2019): CNN 92.94%, CRNN 92.22%, RNN 57.16% (STFT).
 - General mel-CNN: ~95% acc, F1 ≈ 0.955; **~70% at 100 m**, big hit > 54 dB wind.
 - MFCC+cubic-SVM ≈ 96.7%; MFCC+kNN ≈ 0.97 F1. Multiclass CNN ~98.7%.
 

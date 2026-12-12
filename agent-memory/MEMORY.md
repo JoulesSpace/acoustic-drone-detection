@@ -7,7 +7,7 @@ work happens. Start here, then follow the links.
 How this store is organized and maintained: [README.md](README.md).
 
 ## 🔭 Start here
-- [Latest handoff - evidence wave (v0.5)](handoffs/2026-06-02-evidence-wave.md) - decisive head-to-head vs upstream SOTA
+- [Latest handoff - evidence wave (v0.5)](handoffs/2026-06-02-evidence-wave.md) - upstream mel-CNN baseline + held-out head-to-head
 - [Detection range](notes/detection-range.md) - link-budget answer to issue #1: 25-50 m rural, detector and noise dominate, 10 log N is wrong
 - [Multi-task architecture](notes/architecture.md) - the big-picture map
 - [Suite results](notes/suite-results.md) - all heads' numbers
@@ -21,6 +21,7 @@ How this store is organized and maintained: [README.md](README.md).
 - [0005 - Docker-first, two compose services](decisions/0005-docker-first-two-services.md) - detector + dev oracle
 - [0006 - Heuristic detector for v0.1.0](decisions/0006-heuristic-detector-v0.1.0.md) - transparent baseline, no ML
 - [0007 - Multi-task suite over shared infra](decisions/0007-multi-task-suite.md) - insightface-style heads + backbone
+- [0008 - In-browser demo: drone-edge as wasm, Vite + shadcn/ui page](decisions/0008-browser-demo-wasm.md) - one detector code path for firmware, phone and browser
 
 ## 💡 Insights (gotchas & learnings)
 - [Git Bash mangles `/data` docker args](insights/msys-path-mangling.md) - use PowerShell or `MSYS_NO_PATHCONV=1`
@@ -31,7 +32,9 @@ How this store is organized and maintained: [README.md](README.md).
 - [Commit before dispatching tree-mutating agents](insights/commit-before-dispatching-tree-mutating-agents.md) - agent git-revert clobbered uncommitted work
 - [Integration gotchas for agent-built crates](insights/agent-crate-integration-gotchas.md) - stray benchmarks/, check.sh, clap negatives
 - [CI needs ALSA headers and a pinned toolchain](insights/ci-alsa-and-pinned-toolchain.md) - why CI failed while Docker passed; bump `rust-toolchain.toml` with the Dockerfiles
-- [DADS is a merge superset](insights/dads-is-a-merge-superset.md) - held-out tests must avoid its members (Al-Emadi/ESC-50/DREGON)
+- [DADS is a merge superset](insights/dads-is-a-merge-superset.md) - held-out tests must avoid its members (ESC-50/DREGON/...)
+- [Benchmark figures: which interval, which source](insights/figure-intervals-and-sources.md) - run CIs first, DET intervals by recording group (`g` per score), held-out results over training seeds, stale pareto/ratesweep runs
+- [Browser resampling tilts the drone-edge score](insights/browser-resampling-tilts-the-score.md) - examples use a 16 kHz AudioContext; narrow-transition resampler for the mic
 
 ## 📚 Reference (external research)
 - [Prior-art landscape](reference/prior-art.md) - OSS projects, SOTA, products, datasets, edge, our positioning
@@ -49,7 +52,7 @@ How this store is organized and maintained: [README.md](README.md).
 - [Suite results](notes/suite-results.md) - DoA / type-ID / freq / robustness numbers
 
 ## 🗂 Handoffs (session log, newest first)
-- [2026-06-02 - evidence wave (leakage-proof head-to-head: we beat upstream CNN 5x on unseen drones)](handoffs/2026-06-02-evidence-wave.md)
+- [2026-06-02 - evidence wave (upstream mel-CNN baseline + held-out head-to-head)](handoffs/2026-06-02-evidence-wave.md)
 - [2026-06-02 - completion wave (vendor, real firmware, field pipeline, physics_fused)](handoffs/2026-06-02-completion-wave.md)
 - [2026-06-01 - hardening wave (honesty/live/edge/tiers/limits)](handoffs/2026-06-01-hardening-wave.md)
 - [2026-06-01 - multi-task suite (detection + DoA + ID + freq + robustness)](handoffs/2026-06-01-multitask-suite.md)

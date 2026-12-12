@@ -19,7 +19,7 @@ The repo is now an insightface-style multi-task suite over a shared DSP backbone
   baselines, all real-time. Calibrated-F1 + k-fold + SNR + ×real-time reporting.
 - **Direction of arrival** - `drone-doa`: GCC-PHAT + ULA → azimuth, RMSE 0.88°
   @20 dB. `no_std` core.
-- **Type ID** - `drone-id`: multiclass (Al-Emadi), macro-F1 0.86 + confusion.
+- **Type ID** - `drone-id`: multiclass from class folders, per-class F1 + confusion.
 - **Property inference** - `drone-freq`: blade-pass f0/RPM, synth MAE ~1 Hz.
 - **Robustness** - SNR-sweep degradation curves; learned methods hold to −10 dB.
 

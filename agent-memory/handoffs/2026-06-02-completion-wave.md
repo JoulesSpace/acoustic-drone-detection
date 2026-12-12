@@ -12,11 +12,11 @@ _Supersedes [hardening wave](2026-06-01-hardening-wave.md). Read
 [suite-results](../notes/suite-results.md)._
 
 ## What this wave closed (all committed; `docker compose run --rm dev` green, 11 crates)
-- **physics_fused** detector: cross-dataset ROC-AUC **0.925** (new best honest
-  generalizer; physics-only features, smallest generalization gap 0.074).
-- **drone-vendor**: multi-brand recognition. Real 32-brand College-of-Charleston
-  set (via the drone-visualization repo) macro-F1 **0.93** (within-recording
-  caveat); synthetic 12-brand 1.0.
+- **physics_fused** detector: physics-only features, built for cross-dataset
+  generalization.
+- **drone-vendor**: multi-brand recognition on local class-folder recordings
+  (one sub-folder per model; within-recording caveat) or a synthetic 12-brand
+  set (macro-F1 1.0).
 - **drone-firmware**: REAL esp32-C6 firmware (esp-hal 1.1), links for
   riscv32imac, `.text` ~66 KB, runs the real `drone-edge` detector + LED/serial
   alert. I2S mic read is the one marked stub. Build: `scripts/build-firmware.sh`.

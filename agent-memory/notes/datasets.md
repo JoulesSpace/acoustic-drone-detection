@@ -19,14 +19,9 @@ Ranked by ease of automated, auth-free download.
   or `git clone https://huggingface.co/datasets/geronimobasso/drone-audio-detection-samples`.
 - 6.81 GB is large → **download a subset** (stream + cap per class). Our script does this.
 
-### DroneAudioDataset - Al-Emadi (canonical academic baseline)
-- `git clone https://github.com/saraalemadi/DroneAudioDataset.git` (no auth, ~tens MB).
-- `Binary_Drone_Audio/` (drone vs unknown) and `Multiclass_Drone_Audio/` (drone **type**:
-  bebop, mambo, …). Negatives sourced from ESC-50 + speech + silence. Research-use only.
-
 ## Negatives / hard confounders
 - **ESC-50** - `git clone https://github.com/karolpiczak/ESC-50.git` (2000 clips, 50 env classes,
-  5 s, 44.1 kHz, CC BY-NC). Easiest negatives; exact source of Al-Emadi's "unknown".
+  5 s, 44.1 kHz, CC BY-NC). Easiest negatives; a common "unknown" class source.
 - **UrbanSound8K** - via `soundata` (engine_idling/jackhammer = hard negatives vs drone hum).
 
 ## Heavy / specialized (optional, later)
@@ -37,7 +32,7 @@ Ranked by ease of automated, auth-free download.
 ## Gotchas
 - Sample rates differ (16k vs 44.1k vs variable) → **resample to 16 kHz** common rate.
 - Licenses: only DADS / DroneAudioSet (MIT) and DroneDetectionThesis (CC0) are
-  commercial-safe; ESC-50 / UrbanSound8K / Al-Emadi / DREGON are non-commercial/academic.
+  commercial-safe; ESC-50 / UrbanSound8K / DREGON are non-commercial/academic.
 - **Avoid leakage:** split by recording/drone/environment, not random clip shuffle.
 
 See download tooling in [`scripts/`](../../scripts) and approach plan in

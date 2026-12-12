@@ -31,5 +31,5 @@ stand-in, **not** a real drone - it tests the plumbing, not robustness. Result:
 
 Temporal smoothing across frames; an explicit harmonic-spacing feature; SNR
 normalization; stress tests against wind/noise mixes and overlapping sources.
-Datasets to wire in: saraalemadi/DroneAudioDataset, Kaggle multi-datasets,
+Datasets to wire in: public drone-audio sets (see `notes/datasets.md`), Kaggle multi-datasets,
 YAMNet as a broad baseline (see `README.md`).

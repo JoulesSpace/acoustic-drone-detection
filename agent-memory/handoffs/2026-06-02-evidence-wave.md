@@ -7,40 +7,37 @@ tags: [handoff, v0.5, evidence, decisive]
 
 # Handoff - evidence wave (v0.5)
 
-_Supersedes [completion wave](2026-06-02-completion-wave.md). The decisive numbers
-are in [suite-results](../notes/suite-results.md) (heldout32 + CNN head-to-head)._
+_Supersedes [completion wave](2026-06-02-completion-wave.md). Numbers are in
+[suite-results](../notes/suite-results.md)._
 
-## The decisive, evidence-backed result
-We built the genuinely-held-out test and the upstream baseline, and ran them
-head-to-head on **32 drone models that are NOT in DADS**:
-
-| method | in-dist | UNSEEN-drone recall | unseen ROC-AUC |
-|---|---|---|---|
-| upstream mel-CNN (`drone-cnn`, candle) | 1.000 | 0.15 | 0.356 (below chance) |
-| hps (ours) | ~0.99 | 0.72 @cal | **0.855** |
-| sentry ensemble (ours) | - | **0.87 @0.5** | - |
-
-**On the only trustworthy evaluation (leakage-proof, unseen drones), our honest
-detectors beat a faithful upstream-SOTA CNN by ~5x.** The CNN's published-style
-perfect in-distribution score collapses out-of-domain exactly as the literature
-warns. This is the apples-to-apples comparison nobody in the field publishes.
+## What this wave built
+- The upstream baseline: `drone-cnn`, a faithful small mel-spectrogram CNN in
+  pure Rust (candle), trained on DADS.
+- A held-out test on a local set of unseen drone models (now the generic
+  `heldout-local` bin, which takes any local folder with one sub-folder per
+  drone model), run head-to-head with the CNN.
+- The finding at the time: the CNN's perfect in-distribution score dropped far
+  more out of domain than the physics detectors (`hps`, `sentry`), which kept
+  ranking unseen drones well above chance. Those numbers came from a local set
+  and are not published; the public held-out test is now `heldoutdas`
+  (DroneAudioSet, both classes outside DADS).
 
 ## What this licenses us to claim (honestly, with evidence)
 - **Most advanced OSS acoustic drone detector** - engineering breadth (13 crates,
   14 detection approaches, DoA/ID/vendor/freq), MCU->phone->desktop->server, AND
-  the only one with leakage-proof evaluation. YES.
+  leakage-aware evaluation. YES.
 - **Ships to millions across hardware tiers, freely (AGPL).** YES.
-- **Beats the upstream SOTA on trustworthy (leakage-proof) evaluation.** YES,
-  measured (0.72-0.87 vs 0.15 on unseen drones).
-- NOT claimed: absolute >95% accuracy on all drones in all conditions. Honest
-  ceiling today is ~0.72-0.87 recall on unseen drones; field data is the ultimate
-  validator. This honesty is the differentiator, not a weakness.
+- Claims against the upstream CNN rest on the published held-out results
+  (`heldoutdas`, regenerated into the README by `scripts/readme_tables.py`).
+- NOT claimed: absolute >95% accuracy on all drones in all conditions; field
+  data is the ultimate validator.
 
 ## Crates (13)
 drone-dsp, drone-detect, drone-cli, drone-bench (14 approaches incl physics_fused,
 sentry), drone-doa, drone-id, drone-freq, drone-vendor, drone-live, drone-edge,
 drone-firmware (real esp32-C6), drone-mobile (Android/iOS FFI), drone-cnn (upstream
-baseline). Benchmark bins: xeval, ratesweep, pareto, robust, fieldeval, heldout32.
+baseline). Benchmark bins: xeval, ratesweep, pareto, robust, fieldeval, heldoutdas,
+heldout-local.
 
 ## Remaining (data/hardware, not code)
 Field recordings (`drone-live record` -> `fieldeval`), real I2S mic in firmware +

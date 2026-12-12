@@ -12,10 +12,9 @@ _Supersedes [multi-task suite](2026-06-01-multitask-suite.md). Read
 [suite-results](../notes/suite-results.md) and [prior-art](../reference/prior-art.md)._
 
 ## What this wave added (all committed; `docker compose run --rm dev` green, 9 crates)
-- **Honesty:** `xeval` proved the in-dist ~1.0 numbers are **leakage-inflated** -
-  cross-dataset ROC-AUC collapses to **0.49-0.87**, physics methods (envelope/
-  hps/fusion/feature_fusion) generalize, learned templates don't. Hard-negative
-  FP rates measured (chainsaw fools hps 0.82; engine/heli fool envelope 0.32).
+- **Honesty:** `xeval` showed the in-dist ~1.0 numbers are **leakage-inflated**
+  (cross-dataset ROC-AUC drops sharply). Hard-negative FP rates measured on
+  ESC-50 (chainsaw fools hps 0.82; engine/heli fool envelope 0.32).
 - **Live + hardware:** `drone-live` (cpal) - `devices` probe (this laptop = one
   Intel Smart Sound 2-ch 48 kHz array) + `listen` real-time alert loop.
 - **Edge:** `drone-edge` `no_std` detector **cross-builds for riscv32imc &
@@ -43,7 +42,7 @@ held-out number + a generalization improvement. That's the active task (#19).
 ## Next steps toward the goal
 1. Truly held-out DroneAudioset (MIT, not in DADS) eval → the real number.
 2. If augmentation helps, ship the augmented strong detectors as the default.
-3. 32-brand vendor recognition head (breadth).
+3. Multi-brand vendor recognition head (breadth).
 4. Group-aware split for DADS if any grouping signal can be derived.
 5. README polish for "ship to millions" (the OWNER is actively editing root
    README - coordinate; I keep capabilities in `benchmarks/README.md` + memory).

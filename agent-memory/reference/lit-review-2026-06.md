@@ -57,9 +57,9 @@ measurement).
   The in-dist->field collapse we keep flagging, independently. Failure mode, not
   a method.
 - Toma: recognition 0.957 solid, DoA 42 deg not yet (honest re: small arrays).
-- **None of the four does cross-dataset generalization.** Our `heldout32` +
-  CNN head-to-head (we beat upstream CNN 5x on unseen drones) remains the
-  differentiator the field literature does NOT claim.
+- **None of the four does cross-dataset generalization.** Our held-out tests
+  (`heldoutdas`, optional `heldout-local`) with the upstream CNN in the same
+  result files remain the differentiator the field literature does NOT claim.
 
 ## Kim et al. ICAART 2023 - "How Far Can a Drone be Detected?" (distance data point)
 Drone-to-drone (mic on the FLYING detector -> ego-noise), distances 20/40/60 m,

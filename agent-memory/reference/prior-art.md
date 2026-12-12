@@ -14,7 +14,7 @@ session; `[~]` = uncertain / single weak source / verify before publishing.
 OSS acoustic drone detection is **shallow & fragmented**: a few low-star Python
 notebooks, one MATLAB coursework repo, and one breakout C/ESP32 DSP detector
 (**Batear**, ~235★). Datasets are scattered (16 kHz→150 kHz, 1→64 ch, binary→
-32-class, mixed/unstated licenses). **Almost nobody publishes honest
+multi-class, mixed/unstated licenses). **Almost nobody publishes honest
 cross-dataset generalization** - most report >95% in-distribution that collapses
 out-of-domain. **No fast, typed, edge-portable, multi-tier OSS suite with
 reproducible cross-dataset eval exists.** That's our gap to own.
@@ -26,11 +26,9 @@ reproducible cross-dataset eval exists.** That's our gap to own.
   fit a Pi don't fit an ESP32. No formal perf numbers. `[V]`
 - **SudarshanChakra** (kbhujbal) - Python, mel-spectrogram→CNN, recall-optimized.
   ~39★. `[V]`
-- **DroneAudioDataset** (saraalemadi) - dataset only, ~112★/36 forks. `[V]`
 - **uav-audio-detection** (seven-up-purdue) - Jupyter, stale ~2018, ~7★. `[V]`
 - **Acoustic-Drone-Detection-System** (shani-pinhas) - MATLAB + Arduino,
   coursework. `[V]`
-- **drone-visualization** (mackenzie-jane) - viz/tool for the 32-class set. `[V]`
 - GitHub `drone-detection` topic is dominated by **vision (YOLO)** and **RF**;
   only ~2/68 are genuinely acoustic. **No Rust.** None ship a typed lib + CLI +
   reproducible benchmark. `[V]`
@@ -89,8 +87,6 @@ Real-world **DoA accuracy is 6-42 deg** depending on aperture (Ghouli 6.3, Toma
 field-typical.
 
 ## Datasets (beyond ours)
-- **32-class brand set** (arXiv 2509.04715): 3,200 clips/16,000 s, 32 brand/model
-  classes (DJI×15, Syma×6, …); EfficientNet 96.31%. SR/channels/license **[~]**.
 - **DroneAudioset** (arXiv 2510.15383, ahlab): **23.5 h**, 17 mics (two 8-ch
   circular arrays 25/50 cm + center), 60 Hz-20 kHz, **SNR −57.2..−2.5 dB**,
   **MIT**. Great for DoA + low-SNR. `[V]`
@@ -126,7 +122,8 @@ classes, and attention/feature-fusion nets.
 7. DoA on **commodity small arrays** (bridge Batear ↔ Squarehead).
 8. Clear license + dataset-license provenance.
 
-**⚠ Eval-design consequence:** DADS is a *merge superset* containing Al-Emadi,
-DREGON, ESC-50, UrbanSound8K, etc. → testing on those is NOT held-out. See
+**⚠ Eval-design consequence:** DADS is a *merge superset* containing DREGON,
+ESC-50, UrbanSound8K and other public sets → testing on those is NOT held-out. See
 [[dads-is-a-merge-superset]]. A truly disjoint cross-dataset test needs
-DroneAudioset (MIT) or the 32-class set, which are NOT in DADS.
+DroneAudioset (MIT, used by `heldoutdas`), which is NOT in DADS, or local
+recordings of unseen drone models (`heldout-local`).

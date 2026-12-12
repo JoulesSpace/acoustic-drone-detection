@@ -35,10 +35,10 @@ small aperture and outdoor noise should be expected in the single-digit-to-tens
 of degrees. Effective acoustic range is typically **50-200 m** for a single
 array. See [[prior-art]] for the calibration band and citations.
 
-## Type ID - `drone-id` (real Al-Emadi multiclass, balanced 600/class)
-accuracy 0.861, **macro-F1 0.860**. Per-class F1: bebop 0.893, membo 0.829,
-unknown 0.860. Confusion mostly membo↔unknown. Linear softmax on pooled MFCC
-mean/std - an MLP head would likely do better. Synth 4-class = 1.000.
+## Type ID - `drone-id`
+Linear softmax on pooled MFCC mean/std over class folders
+(`<dir>/<class>/*.wav`); an MLP head would likely do better. Synth 4-class =
+1.000. No real-data result is published here yet.
 
 ## Blade-pass frequency - `drone-freq`
 Synth (known f0 80-250 Hz): MAE ~1 Hz (0.88 @20 dB, 1.98 @0 dB), **0% octave
@@ -51,97 +51,54 @@ envelope_periodicity) hold ROC-AUC **>0.95 down to −10 dB**. Naive baselines
 collapse (`band_ratio` 0.30, `template` 0.43 at −10 dB) - quantifies why the
 feature/learned methods are worth it. Curves: `benchmarks/plots/robustness_*.png`.
 
-## ⭐ Cross-dataset reality check (the honest headline) - `xeval`
-Train on DADS, test on **Al-Emadi drones + ESC-50 hard negatives**. In-dist
-ROC-AUC ~1.0 **collapses** cross-dataset - confirming the in-dist numbers were
-largely recording-fit (leakage), not drone recognition:
+## Cross-dataset - `xeval` (local option)
+`xeval` trains on DADS and tests on a local folder of drone recordings
+(`--positives <dir>`) against ESC-50 hard negatives (or `--negatives <dir>`).
+No recordings ship with the repo, so there is no public `xeval` result. ESC-50
+is IN the DADS merge ([[dads-is-a-merge-superset]]), so its numbers are upper
+bounds; the public held-out test is `heldoutdas` below.
 
-| approach | cross-dataset ROC-AUC | in-dist ROC-AUC |
-|---|---|---|
-| **physics_fused** (NEW best) | **0.925** | 0.999 |
-| envelope_periodicity | 0.872 | 0.984 |
-| hps | 0.852 | 0.992 |
-| fusion | 0.848 | 0.999 |
-| feature_fusion | 0.813 | 1.000 |
-| cepstrum | 0.699 | 0.993 |
-| mfcc_lr | 0.685 | 1.000 |
-| gtcc_lr / mfcc_mlp / spectral_gate | 0.61-0.63 | ~0.99 |
-| template / spectrogram_template | ~0.49 (chance) | ~0.99 |
-| band_ratio | 0.233 (inverted!) | 0.938 |
+## ⭐⭐ Held-out tests: `heldoutdas` (public, main) and `heldout-local` (generic)
+The main held-out test is **`heldoutdas`**: DroneAudioSet, both classes outside
+DADS. It is near-field and indoors with few airframes, so it does not replace a
+test on many different drone models; for that, **`heldout-local`** takes any
+local recordings of unseen drone models (one sub-folder per model) with ESC-50
+negatives (inside DADS, so recall per model is the clean metric there). Current
+`heldoutdas` numbers live in the README, generated from the result JSON by
+`scripts/readme_tables.py`; do not copy them here by hand.
 
-**Takeaway:** the methods keyed to *physical structure* (rotor periodicity /
-harmonics - envelope, hps, fusion, feature_fusion) generalize; learned spectral
-templates overfit to the training mic/recording. This is the differentiator: we
-**measure** generalization honestly, which almost no OSS/paper does.
-**Still optimistic** - Al-Emadi & ESC-50 are IN the DADS merge ([[dads-is-a-merge-superset]]),
-so a truly held-out set would score lower. CONFIRMED below.
+An earlier run on a local set of unseen drone models (not published) showed:
+ranking transfers far better than DADS-tuned thresholds; `hps` was the most
+robust single detector, `physics_fused` did not lead there;
+the **`sentry`** recall-first ensemble (soft-OR of hps + envelope +
+feature_fusion + mfcc_lr, calibrated on a DADS slice) raised recall at 0.5 at the
+cost of more false alarms (soft-OR saturation hurts its very-low-FPR points).
 
-## ⭐⭐ TRULY held-out: 32 UNSEEN drone models (`heldout32`) - the leakage-proof headline
-Train DADS, test on the **32-brand College-of-Charleston set (NOT in DADS)** =
-165 windows of 32 unseen drone makes/models (positives, genuinely held-out) vs
-ESC-50 negatives (caveat: ESC-50 IS in DADS, so AUC is indicative; **recall on
-unseen drones is the clean metric** - it needs no negatives).
-
-| approach | recall@0.5 | recall@calibrated | ROC-AUC |
-|---|---|---|---|
-| hps | 0.721 | 0.630 | **0.855** |
-| fusion | 0.339 | **0.648** | 0.821 |
-| mfcc_lr | 0.455 | 0.642 | 0.692 |
-| feature_fusion | 0.430 | 0.594 | 0.758 |
-| physics_fused | 0.103 | 0.103 | 0.784 |
-| envelope_periodicity | 0.024 | 0.370 | 0.812 |
-
-**The sobering truth:** on genuinely-unseen drone models the best detectors catch
-only **~65% (miss ~35%)**; best ranker is **`hps` (AUC 0.855)**. Key correction:
-**`physics_fused`'s xeval 0.925 was still optimistic** (xeval positives = Al-Emadi,
-which is in DADS); on truly-unseen drones it drops to recall 0.10 / AUC 0.784.
-**On truly-unseen drones, `hps` (not physics_fused) is the most robust single
-detector.** The **`sentry`** recall-first ensemble (soft-OR of hps + envelope +
-feature_fusion + mfcc_lr, calibrated on a DADS slice) raises **recall@0.5 on
-unseen drones to 0.873** (vs hps 0.721) with AUC ~tied (0.844); it trades
-false-alarm rate for catch-rate (the right counter-UAS trade, a miss is costly).
-Caveat: soft-OR score saturation hurts its very-low-FPR (<=0.05) and calibrated
-points; a rank/saturation-resistant combine is the next improvement. Honest
-deployment statement: **we catch ~87% of unseen drone models at the cost of a
-raised false-alarm rate, or ~72% as a clean ranker (hps) - not >95%.**
-
-## ⭐⭐⭐ Head-to-head vs the upstream SOTA CNN (`drone-cnn`) - the decisive comparison
+## ⭐⭐⭐ Head-to-head vs the upstream SOTA CNN (`drone-cnn`)
 We implemented a faithful published-style **mel-spectrogram CNN** (candle, the
-Al-Emadi/MDPI family) and ran it through the SAME leakage-proof gauntlet:
+published drone-audio CNN family). It scores ~0.99-1.00 in-distribution on DADS
+and is very unstable on DroneAudioSet across training seeds (ROC-AUC 0.34-1.00
+over seeds 1-5, median about 0.55), with near-zero recall at both thresholds on
+every seed. `drone-cnn --das` runs the `heldoutdas` protocol so the comparison
+sits next to our detectors (`scripts/readme_tables.py`). Caveat: small faithful
+net, not max-capacity.
 
-| method | in-dist ROC-AUC | UNSEEN-drone recall | unseen ROC-AUC |
-|---|---|---|---|
-| upstream mel-CNN | **1.000** (perfect) | **0.15** @0.5 / 0.07 @cal | **0.356** (below chance) |
-| hps (ours) | ~0.99 | 0.72 @cal | **0.855** |
-| sentry (ours) | - | **0.87** @0.5 | - |
+Training seed matters for every learned detector: on DroneAudioSet `fusion`
+and `feature_fusion` move by about 0.09 ROC-AUC between seeds, more than their
+per-recording bootstrap CI, so held-out numbers are reported over seeds.
+Calibration matters hugely: several detectors rank well but are badly placed at
+threshold 0.5 or the DADS-tuned threshold; `template`/`band_ratio` fire on
+almost everything. Field data and better invariances (not more DADS) are the
+path forward.
 
-**Verdict (evidence, not assertion):** the upstream CNN reaches its published
-~0.9+ IN-DISTRIBUTION (here a perfect 1.000 on the small DADS) and then
-**collapses out-of-domain** - recall 0.15 and *below-chance* AUC 0.356 on
-genuinely-unseen drones (it ranks ESC-50 aircraft/engine above unseen drones).
-**Our honest detectors beat a faithful upstream SOTA by ~5x on the only
-trustworthy test.** This is exactly the in-dist→unseen collapse the literature
-warns about, isolated. So: on **leakage-proof evaluation we beat the upstream
-SOTA approach** - the published 92-98% are the in-distribution illusion.
-Caveats: small faithful net (not max-capacity); ESC-50 negatives are in DADS so
-unseen AUC is indicative; field data remains the ultimate validator.
-Calibration matters hugely: `envelope_periodicity`/`physics_fused` are decent
-rankers but badly placed at thr 0.5; `template`/`band_ratio` fire on everything
-(AUC <= chance). This is the honest number to quote for generalization, and it is
-why field data + better invariances (not more DADS) are the real path forward.
+### Augmentation (`robust`)
+`robust` retrains `mfcc_lr`/`feature_fusion`/`gtcc_lr`/`mfcc_mlp` on DADS
+augmented with noise/SNR/gain/time-shift + ESC-50 hard-negative mix-in and
+scores plain vs augmented on DroneAudioSet (or on local folders with
+`--positives`). Its numbers come from the next benchmark run; do not copy them
+here by hand.
 
-### Augmentation did NOT help (honest negative - `robust`)
-Retraining `mfcc_lr`/`feature_fusion`/`gtcc_lr`/`mfcc_mlp` on DADS augmented with
-noise/SNR/gain/time-shift + ESC-50 hard-negative mix-in **widened** the
-cross-dataset gap (mean ΔAUC **−0.28**; helped 0/4), while in-dist stayed ~0.99.
-Coherent explanation: because Al-Emadi/ESC-50 are *inside* DADS, the "plain"
-cross-dataset AUC is itself inflated by shared lineage - perturbing training away
-from those exact recordings erodes the *leaked* advantage faster than it builds
-real invariance. Reinforces: physics methods generalize, learned-template data
-volume of this kind does not manufacture recognition. **The real fix is a truly
-held-out set + features with built-in invariance, not more of this augmentation.**
-
-### Hard-negative false-positive rate (threshold 0.5, top generalizers)
+### Hard-negative false-positive rate (ESC-50 classes, threshold 0.5)
 - `fusion`: 2% overall FPR (most robust); slight chainsaw bleed.
 - `hps`: **chainsaw 0.82** (strong harmonic stack fools the comb).
 - `envelope_periodicity`: engine 0.32, helicopter 0.32 (shared rotor AM).

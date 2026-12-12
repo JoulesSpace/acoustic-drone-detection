@@ -21,7 +21,7 @@ AUCs are threshold-free. Run: `docker compose run --rm bench --data /work/data/d
 | template        | 0.706  | 0.995   | 0.992  | 2.0     | excellent **ranker** (AUC), F1 hurt by uncalibrated 0.5 threshold |
 
 ## Verdict vs upstream (goal: parity-or-better)
-Published binary-detection baselines: Al-Emadi CNN ≈0.93, general mel-CNN F1 ≈0.955
+Published binary-detection baselines: CNN ≈0.93, general mel-CNN F1 ≈0.955
 (see [approaches-survey.md](approaches-survey.md)). **Four approaches
 (mfcc_lr, spectral_gate, cepstrum, hps) meet or beat that** - and all are cheap
 classical/light methods, not a heavy CNN. **Goal met.**

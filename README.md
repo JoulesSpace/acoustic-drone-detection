@@ -11,22 +11,37 @@ shared `no_std` signal-processing backbone feeds many task heads - detection,
 direction-of-arrival, type and vendor ID, blade-pass / RPM, range, and source
 separation - each benchmarked head-to-head on real data and ready to lower onto
 esp32-class edge hardware. Built with an emphasis on **honest evaluation**:
-leakage-proof, cross-dataset, and hard-negative tests over the optimistic
+recording-grouped, cross-dataset, and held-out tests over the optimistic
 in-distribution numbers most of the field reports.
 
-![Acoustic drone detection - signal chain & physics](assets/signal_chain.png)
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/signal_chain_dark.svg"><img src="assets/signal_chain.svg" alt="Acoustic drone detection - signal chain, physics and the honest number" width="100%"></picture>
 
-<sub>The full signal chain, with this project's real parameters: rotor acoustics → pressure wave → sampling (Nyquist) → ADC quantization → STFT blade-pass comb → detection pipeline → hardware tiers. Regenerate with `docker compose run --rm --entrypoint python plot scripts/infographic.py` ([`scripts/infographic.py`](scripts/infographic.py)).</sub>
+<sub>The full signal chain with this project's real parameters: rotor acoustics, pressure wave, propagation, sampling, ADC quantization, STFT blade-pass comb, hardware tiers, and the honest held-out test. Regenerate with `docker compose run --rm --entrypoint python plot scripts/infographic.py --theme both`.</sub>
 
-**State of the project:** detection works. We benchmarked a range of detection
-algorithms and models across hardware tiers and bundled everything into an
-extensible Rust crate toolbox, driven from a CLI and lowerable onto esp32-S3 or
-other edge hardware. Heads for drone situational attributes (`distance`,
-`elevation`, `speed`) and hardware attributes (`type`, `vendor`, `rotor_count`,
-`drone_health`, `drone_weight`) are wired in and ready to be performance-tuned
-and extended.
+## Try it in your browser
+
+**[joulesspace.github.io/acoustic-drone-detection](https://joulesspace.github.io/acoustic-drone-detection/)**: open the page, allow the microphone (or play one of the synthetic example clips) and watch the detector work live. You see a scrolling spectrogram with the estimated blade-pass fundamental and its harmonic comb, a smoothed confidence meter, an alarm with hysteresis, and the blade-pass frequency and rotor RPM. It is the training-free `drone-edge` detector compiled to WebAssembly (`crates/drone-wasm`), the same code that runs on the esp32 firmware. All processing stays in the browser; nothing is uploaded. Expect false alarms from other steady harmonic sounds such as fans and engines.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/web-demo-dark.png"><img src="assets/web-demo-light.png" alt="Web demo: spectrogram of a synthetic drone with the blade-pass comb overlaid, next to the detector in alarm at confidence 0.98 with the blade-pass frequency and rotor speed read out" width="100%"></picture>
+
+Run it locally (Docker only, nothing installed on the host): `bash scripts/build-web.sh --serve`, then open <http://localhost:8080>. Design notes: [`web/DESIGN.md`](web/DESIGN.md).
 
 **Notable mention** worth checking out: [batear-io/batear](https://github.com/batear-io/batear) for simple drone detection on esp32-S3+mic.
+
+## Results at a glance
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/plots/honest_gap_dark.svg"><img src="benchmarks/plots/honest_gap.svg" alt="In-distribution vs cross-dataset vs held-out DroneAudioSet ROC-AUC per approach, plus recall and false alarms on DroneAudioSet" width="100%"></picture>
+
+<!-- headline:start -->
+- **In-distribution scores flatter.** On a split of the training dataset (DADS, with no recording shared between fit and test) the 14 detectors score ROC-AUC 0.84-1.00. Training and test still come from one collection, so these numbers are optimistic and are not what a deployment sees.
+- **The held-out test is DroneAudioSet.** With both classes outside DADS (600 drone + 600 drone-free one-second windows from 120 recordings) the best median ranker is `mfcc_lr` at ROC-AUC 0.962 (0.959-0.977 over 5 training seeds). DroneAudioSet is near-field and indoors with few airframes, so it does not replace a test on many different drone models.
+- **Training seed moves the held-out results.** Over 5 training seeds, 7 of 14 detectors move their DroneAudioSet ROC-AUC by more than 0.02, up to 0.09 (`fusion`: 0.855-0.946). The per-recording bootstrap CI does not include this, so rankings closer than the seed range are not resolved.
+- **Ranking transfers better than thresholds.** At the threshold tuned on DADS, the highest median DroneAudioSet recall with at most 10% false alarms on every seed is 0.28 at 0% false alarms (`physics_fused`, median over seeds; recall 0.26-0.33, false alarms at most 0% on every seed). Deployments must re-set the alarm threshold on local background sound.
+- **The upstream mel-CNN baseline swings with the training seed.** Median ROC-AUC 0.998 in-distribution and 0.554 on DroneAudioSet, ranging 0.339-1.000 over 5 training seeds. Its median recall is 0.01 at 0.5 and 0.00 at the DADS threshold (at most 0.11 on any seed), so it catches almost no held-out drone clips.
+<!-- headline:end -->
+- **How far away?** About 25-50 m for a Mavic-class drone with one cheap MEMS mic in quiet countryside, a few metres next to traffic: see [docs/detection-range.md](docs/detection-range.md).
+
+In-distribution intervals are 95% bootstrap CIs that resample whole source recordings. DroneAudioSet numbers are the median over several training seeds, with the range over seeds in brackets, because the training seed moves them more than that bootstrap CI shows. The result bullets above and the benchmark table below are generated by `scripts/readme_tables.py` from the result JSON written by the benchmark bins (`scripts/run_all_benchmarks.sh`), which also records git commit, date, dataset subset and seed. A test on many different drone models needs local recordings: `heldout-local` takes any folder with one sub-folder per drone model (see [`benchmarks/README.md`](benchmarks/README.md)).
 
 ## TOC
 
@@ -35,7 +50,7 @@ and extended.
 3. [Problem Layers](#3-problem-layers-human-reasoning) (human reasoning)
 4. [Possible Approaches](#4-possible-approaches-human-reasoning) (human reasoning)
 5. [Constraints of v0.1.0](#5-constraints-of-this-projects-first-iteration-v010) (human reasoning)
-6. [Implementation](#6-implementation-v010)
+6. [Implementation](#6-implementation)
 7. [Contributing](#7-contributing)
 8. [License](#8-license)
 
@@ -161,9 +176,8 @@ realistic conditions*, not the most complex model.
   power / cost tradeoff, and the field enclosure (weatherproofing, and depending
   on the threat, EMP/laser hardening). (`drone-edge` is a `no_std` cross-build
   proof.)
-- **Data strategy** - public sets (DADS, Al-Emadi, Kaggle, HuggingFace; e.g.
-  [saraalemadi/DroneAudioDataset](https://share.google/3r4LoZTEbmyATlB56) and the
-  [Drone Sound Detection set](https://share.google/rMNhLehvEraoAqpfG)),
+- **Data strategy** - public sets (DADS, DroneAudioSet, Kaggle, HuggingFace;
+  e.g. the [Drone Sound Detection set](https://share.google/rMNhLehvEraoAqpfG)),
   self-recorded flights, and augmentation (added noise, SNR levels, codec
   degradation, sample-rate reduction, reverberation). The key uncertainty is how
   well a model trained on one dataset transfers to entirely different
@@ -183,92 +197,105 @@ realistic conditions*, not the most complex model.
 - Limited AI budget of 50 EUR (the Claude weekly limit).
 - Limited dev time: a single afternoon for v0.1.0.
 
-## 6. Implementation (v0.1.0)
+## 6. Implementation
 
 Built in Rust for fast, typed iteration on real DSP - and so the core can later
-be lowered onto edge hardware (esp32 xtensa / riscv). It's structured as a
-multi-task suite (insightface-style: one shared DSP backbone + a common eval
-harness + many task "heads"). Crates live under `crates/` (no workspace yet, by
-design):
+be lowered onto edge hardware (esp32 xtensa / riscv). It is structured as a
+multi-task suite: one shared DSP backbone, a common evaluation harness, and many
+task heads. Crates live under `crates/` (no workspace yet, by design):
 
-- **`drone-dsp`** - `no_std` DSP backbone reused by every head: Hann windowing,
-  real FFT (`microfft`), magnitude spectrum, spectral features. Math via `libm`,
-  so it builds bare-metal.
-- **`drone-detect`** - `no_std` heuristic detector (energy-in-band + dominant
-  tone). The transparent baseline.
-- **`drone-cli`** - host binary `drone`: `synth` a test signal, `analyze` WAVs.
-- **`drone-bench`** - shared eval harness: pluggable `Approach` trait, dataset
-  loader (CSV/synth, stratified split, k-fold, SNR augmentation), metrics
-  (F1, calibrated-F1, ROC-AUC, PR-AUC, Brier, real-time factor), JSON output.
-  Hosts **12** detection approaches.
-- **`drone-doa`** - direction-of-arrival: GCC-PHAT TDOA + ULA geometry → azimuth,
-  with a propagation simulator and an angular-error benchmark (`no_std` core).
-- **`drone-id`** - multiclass drone-**type** recognition (MFCC + multinomial
-  logistic) with per-class F1 + confusion matrix.
-- **`drone-freq`** - blade-pass-frequency / RPM estimation (HPS + cepstrum +
-  autocorrelation fusion) - an inferrable drone property.
+| crate | what it does |
+|---|---|
+| `drone-dsp` | `no_std` DSP backbone: Hann window, real FFT (`microfft`), spectral features; math via `libm` |
+| `drone-detect` | `no_std` heuristic detector (energy in band + dominant tone), the transparent baseline |
+| `drone-bench` | evaluation harness: `Approach` trait, datasets, metrics with bootstrap CIs, 14 detection approaches, and the analysis bins `xeval`, `heldoutdas`, `heldout-local`, `pareto`, `ratesweep`, `robust`, `fieldeval` |
+| `drone-doa` | direction of arrival: GCC-PHAT TDOA + ULA geometry (`no_std` core) |
+| `drone-id`, `drone-vendor` | drone type and vendor recognition |
+| `drone-freq` | blade-pass frequency / RPM estimation |
+| `drone-range` | distance estimation and the detection-range link budget (`range-study`) |
+| `drone-bss` | blind source separation (FastICA) for several drones or ego-noise |
+| `drone-synth` | deterministic synthetic drone and hard-negative audio (fans, pumps, engines, wind) propagated to mic arrays with Doppler, ISO 9613-1 absorption and ground reflection, with exact JSON labels; for augmentation and stress tests, not a substitute for real recordings (`crates/drone-synth/README.md`) |
+| `drone-cnn` | upstream mel-CNN baseline in pure Rust (candle), optional CUDA |
+| `drone-edge`, `drone-firmware` | training-free `no_std` detector and real esp32-C6 firmware |
+| `drone-live`, `drone-mobile` | live microphone (cpal) and a C ABI / JNI layer for Android / iOS |
+| `drone-wasm` | `wasm-bindgen` wrapper over `drone-edge` for the [in-browser demo](web/): resampling, framing, alarm hysteresis, blade-pass estimate |
+| `embeddings/` | experimental: frozen pretrained audio encoders + logistic head, GPU docker service `embed` |
 
-### Capabilities at a glance (real-data results)
+### Capabilities at a glance
 
 | task | crate | headline result | notes |
 |---|---|---|---|
-| **Detection** (drone vs not) | `drone-bench` | best **F1 1.000 / ROC-AUC 1.000** (`feature_fusion`); 8/12 beat CNN baselines | all run 90-2400× real-time |
-| **Direction of arrival** | `drone-doa` | **RMSE 0.88°** @20 dB (±60°), 2.8° @10 dB | 4-mic ULA, simulated |
-| **Type ID** (bebop/membo/unknown) | `drone-id` | **macro-F1 0.86** on Al-Emadi multiclass | linear softmax; honest |
-| **Blade-pass freq / RPM** | `drone-freq` | synth **f0 MAE ~1 Hz, 0% octave error** | real DADS drones cluster ~230 Hz |
-| **Robustness** | `drone-bench --snr` | learned methods hold ROC-AUC >0.95 to **−10 dB**; naive baselines collapse | see `benchmarks/plots/robustness_*.png` |
+| **Detection on held-out data** | `drone-bench` | DroneAudioSet, both classes outside DADS: see the generated table below | near-field and indoors; `heldout-local` for local recordings of many drone models |
+| **Detection range** | `drone-range` | **25-50 m** rural, 6-12 m suburban (1 MEMS mic, model) | [docs/detection-range.md](docs/detection-range.md); not yet field-validated |
+| **Direction of arrival** | `drone-doa` | **RMSE 0.88°** @20 dB (±60°), 2.8° @10 dB | 4-mic ULA, simulated (v0.1.0 run) |
+| **Type ID** | `drone-id` | multiclass from class folders (`<dir>/<class>/*.wav`) or a synthetic set | linear softmax; no published real-data result yet |
+| **Blade-pass freq / RPM** | `drone-freq` | synth **f0 MAE ~1 Hz, 0% octave error** | real DADS drones cluster ~230 Hz (v0.1.0 run) |
+| **Robustness to noise** | `drone-bench --snr` | learned methods hold ROC-AUC > 0.95 down to **-10 dB** SNR | in-distribution; see the robustness figure |
 
-### Detection approaches & benchmark
+### Detection benchmark
 
-Twelve approaches are implemented and benchmarked head-to-head (each emits a
-confidence in `[0,1]`, so they're comparable via ROC/PR). On a real
-[DADS](https://huggingface.co/datasets/geronimobasso/drone-audio-detection-samples)
-subset (300 + 300 clips, 50/50 split); `F1*` = best-threshold (calibrated) F1,
-`×RT` = times faster than real time:
+Every approach emits a confidence in `[0,1]`, so all are comparable on the same
+splits. *In-dist* = DADS held-out split (grouped by recording, same collection, so optimistic); *DroneAudioSet* =
+both classes held out (`heldoutdas`), the main held-out test, reported as the
+median and range over training seeds. A local
+cross-dataset run (`xeval` on your own drone recordings) adds a column when its
+result exists.
+Recall is always given together with its false-alarm rate at the same threshold
+(0.5, and the threshold calibrated on DADS), because recall alone flatters a
+detector that fires on everything.
 
-| approach | F1 | F1* | ROC-AUC | ×RT |
-|---|---|---|---|---|
-| `feature_fusion` - fused MFCC+spectral+harmonic+cepstral + logistic | **1.000** | 1.000 | 1.000 | 1300× |
-| `mfcc_lr` - MFCC + logistic regression | 0.997 | 0.997 | 1.000 | 2300× |
-| `fusion` - logistic stack (ensemble) over the classics | 0.997 | 1.000 | 1.000 | 90× |
-| `mfcc_mlp` - MFCC + small MLP | 0.987 | 0.993 | 1.000 | 2400× |
-| `gtcc_lr` - gammatone cepstral coeffs + logistic | 0.987 | 0.990 | 1.000 | 1900× |
-| `spectral_gate` - flatness/entropy/band-ratio + logistic | 0.977 | 0.986 | 0.998 | 1900× |
-| `cepstrum` - cepstral / autocorrelation periodicity | 0.967 | 0.977 | 0.990 | 110× |
-| `envelope_periodicity` - AM modulation spectrum | 0.966 | 0.987 | 0.991 | 95× |
-| `hps` - harmonic-product-spectrum / comb | 0.949 | 0.967 | 0.987 | 2150× |
-| `spectrogram_template` - 2D spectro-temporal template | 0.925 | 0.974 | 0.980 | 2300× |
-| `band_ratio` - baseline heuristic | 0.766 | 0.921 | 0.915 | 2450× |
-| `template` - cosine vs. averaged drone spectrum | 0.706 | 0.986 | 0.995 | 2370× |
+<!-- results:start -->
+| approach | in-dist AUC | DroneAudioSet AUC median [range over seeds] | DroneAudioSet recall @ false alarms (0.5), median | DroneAudioSet recall @ false alarms (DADS threshold), median | ms / clip |
+|---|---|---|---|---|---|
+| `mfcc_lr` | 0.996 | 0.962 [0.959-0.977] | 0.28 @ 0% | 0.21 @ 0% | 0.85 |
+| `mfcc_mlp` | 0.996 | 0.957 [0.954-0.961] | 0.31 @ 0% | 0.21 @ 0% | 0.84 |
+| `physics_fused` | 0.999 | 0.945 [0.936-0.964] | 0.37 @ 0% | 0.28 @ 0% | 104.84 |
+| `template` | 0.981 | 0.945 [0.944-0.946] | 1.00 @ 60% | 0.01 @ 0% | 0.74 |
+| `gtcc_lr` | 0.996 | 0.937 [0.930-0.965] | 0.28 @ 0% | 0.17 @ 0% | 1.40 |
+| `feature_fusion` | 0.997 | 0.921 [0.850-0.938] | 0.18 @ 0% | 0.04 @ 0% | 2.69 |
+| `sentry` | 0.998 | 0.921 [0.920-0.957] | 0.93 @ 25% | 0.80 @ 8% | 67.48 |
+| `hps` | 0.915 | 0.917 [0.916-0.917] | 0.92 @ 22% | 0.92 @ 21% | 0.91 |
+| `fusion` | 0.997 | 0.878 [0.855-0.946] | 0.25 @ 0% | 0.28 @ 0% | 38.53 |
+| `spectrogram_template` | 0.955 | 0.792 [0.762-0.806] | 0.48 @ 21% | 0.31 @ 12% | 0.83 |
+| `envelope_periodicity` | 0.972 | 0.715 [0.715-0.715] | 0.25 @ 2% | 0.41 @ 10% | 63.25 |
+| `cepstrum` | 0.947 | 0.712 [0.712-0.712] | 0.51 @ 16% | 0.62 @ 21% | 35.02 |
+| `band_ratio` | 0.841 | 0.601 [0.601-0.601] | 0.64 @ 52% | 0.33 @ 24% | 0.82 |
+| `spectral_gate` | 0.996 | 0.569 [0.531-0.617] | 0.04 @ 0% | 0.04 @ 0% | 1.32 |
+| mel-CNN (upstream baseline) | 0.998 | 0.554 [0.339-1.000] | 0.01 @ 0% | 0.00 @ 0% | - |
 
-Cheap classical/light methods score very high here - no GPU, all real-time on a
-desktop. **⚠ Honesty caveat:** these are *in-distribution* numbers on a random
-clip-level split of one dataset (DADS), which very likely has recording-level
-**leakage** (short clips from shared source recordings landing in both train and
-test), so they are optimistic and **not** an apples-to-apples win over published
-CNN baselines. The trustworthy tests - **cross-dataset** and **hard-negative**
-(aircraft / car / wind) evaluation - are the current priority; see
+<sub>Generated by `scripts/readme_tables.py` from benchmarks/results. DroneAudioSet columns: 5 training seeds (1-5) of heldoutdas and drone-cnn, run at commits `04951f7` (seed 1) and `fb3a51a` (seeds 2-5). The AUC is the median over seeds and the bracket is its range (min-max) over training seeds, not a confidence interval; recall and false-alarm rate are medians over seeds, taken separately. Rows are ranked by the median AUC. In-distribution AUC and ms / clip come from one drone-bench run (mel-CNN: median over its seeds). DroneAudioSet is near-field and indoors with few airframes, so it does not replace a test on many different drone models.</sub>
+<!-- results:end -->
+
+Caveats: DroneAudioSet is near-field and indoors with few airframes, so it does
+not replace a test on many different drone models; run `heldout-local` on your
+own recordings for that. Details and the full methodology are in
+[`benchmarks/README.md`](benchmarks/README.md) and
 [`agent-memory/notes/honest-limitations.md`](agent-memory/notes/honest-limitations.md).
-Plots (ROC, PR, cost-vs-quality, robustness) live in
-[`benchmarks/plots/`](benchmarks/); methodology in
-[`benchmarks/README.md`](benchmarks/README.md).
 
-### Benchmark plots
+### Benchmark figures
+
+All figures follow the reader's light or dark theme on GitHub and use one colour
+per approach throughout. Regenerate them with `docker compose run --rm plot --theme both`.
 
 <table>
 <tr>
-<td width="50%"><img src="benchmarks/plots/roc.png" alt="ROC curves for all approaches" width="100%"><br><sub><b>ROC</b> &middot; in-distribution, all 12 approaches (labelled with ROC-AUC)</sub></td>
-<td width="50%"><img src="benchmarks/plots/robustness_roc.png" alt="ROC-AUC vs SNR" width="100%"><br><sub><b>Robustness</b> &middot; ROC-AUC vs SNR; learned methods hold above 0.95 to -10 dB</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/plots/det_dark.svg"><img src="benchmarks/plots/det.svg" alt="DET curves: miss rate vs false-alarm rate, top four detectors with ROC-AUC" width="100%"></picture><br><sub><b>DET</b> &middot; drones missed vs false alarms, both log, with ROC-AUC per detector; in-distribution split</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/plots/calibration_dark.svg"><img src="benchmarks/plots/calibration.svg" alt="Reliability diagrams on the DADS test split and Brier score in-distribution vs DroneAudioSet" width="100%"></picture><br><sub><b>Calibration</b> &middot; are the scores probabilities? Reliability in-distribution, Brier score held out</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="benchmarks/plots/cost_quality.png" alt="Inference cost vs F1" width="100%"><br><sub><b>Cost vs quality</b> &middot; inference ms/clip (log x) vs F1</sub></td>
-<td width="50%"><img src="benchmarks/plots/ratesweep.png" alt="Sample-rate and bit-depth sweep" width="100%"><br><sub><b>Rate / bit-depth</b> &middot; detection flat from 8 kHz up, robust to 4-bit</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/plots/robustness_roc_dark.svg"><img src="benchmarks/plots/robustness_roc.svg" alt="ROC-AUC vs SNR" width="100%"></picture><br><sub><b>Robustness</b> &middot; ROC-AUC as white noise is added to the test clips</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/plots/ratesweep_dark.svg"><img src="benchmarks/plots/ratesweep.svg" alt="Sample-rate and bit-depth sweep" width="100%"></picture><br><sub><b>Cheap microphones</b> &middot; accuracy vs sample rate and ADC bit depth</sub></td>
+</tr>
+<tr>
+<td colspan="2"><picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/plots/pareto_dark.svg"><img src="benchmarks/plots/pareto.svg" alt="Latency vs ROC-AUC with hardware tiers, in-distribution and on DroneAudioSet" width="100%"></picture><br><sub><b>Speed vs accuracy</b> &middot; in-distribution and on held-out DroneAudioSet, with hardware tiers</sub></td>
 </tr>
 </table>
 
-Regenerate any of these with `docker compose run --rm plot` (see
-[`benchmarks/README.md`](benchmarks/README.md)); the physics + signal-chain
-poster above is `scripts/infographic.py`.
+Every interval in these figures says what it is in its footnote (95% CI and the
+resampled unit: recordings for DroneAudioSet, recording groups for the DADS
+split). ROC, precision-recall, a metric bar chart and cost vs F1 are no longer
+rendered: they repeated the DET curves, the table above or the speed vs accuracy
+figure without adding information.
 
 ### Quick start (Docker-first)
 
@@ -277,21 +304,28 @@ poster above is `scripts/infographic.py`.
 docker compose run --rm detector synth   --out /data/test.wav --fundamental 120
 docker compose run --rm detector analyze --input /data/test.wav
 
-# Fetch a real dataset subset, benchmark all 12 detectors, and plot
-docker compose run --rm data --per-class 300
-docker compose run --rm bench --data /work/data/dads      # add --kfold 5 or --snr 0
-docker compose run --rm plot
+# Fetch the datasets and run every benchmark (in-dist, k-fold, heldoutdas, robust,
+# SNR sweep, ratesweep, pareto; xeval / heldout-local only with local folders),
+# then render all figures and the README tables
+scripts/run_all_benchmarks.sh
+docker compose run --rm plot --theme both
+python3 scripts/readme_tables.py
+
+# How far away can a drone be heard? (writes benchmarks/results/range_study.json)
+docker compose run --rm --entrypoint bash dev -c \
+  "cargo run -r --manifest-path crates/drone-range/Cargo.toml --bin range-study"
 
 # Other task heads (run inside the dev toolchain container)
 docker compose run --rm --entrypoint bash dev -c \
   "cargo run -r --manifest-path crates/drone-doa/Cargo.toml --bin doa-bench"   # direction of arrival
 docker compose run --rm --entrypoint bash dev -c \
   "cargo run -r --manifest-path crates/drone-id/Cargo.toml -- --synth"          # drone-type ID
-docker compose run --rm --entrypoint bash dev -c \
-  "cargo run -r --manifest-path crates/drone-freq/Cargo.toml -- --data /work/data/dads"  # blade-pass freq
 
-# Run the full check suite: folderinfo lint, fmt, clippy -D warnings, tests, no_std builds
+# Full check suite: folderinfo lint, fmt, clippy -D warnings, tests, no_std + wasm builds
 docker compose run --rm dev
+
+# In-browser demo: build the wasm + page into web/dist, smoke-test, serve on :8080
+bash scripts/build-web.sh --serve
 ```
 
 > On Git Bash (Windows) prefix docker commands with `MSYS_NO_PATHCONV=1`, or use
