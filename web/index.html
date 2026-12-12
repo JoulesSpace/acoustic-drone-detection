@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Live acoustic drone detection in your browser: a training-free physics detector compiled from Rust to WebAssembly. Nothing leaves the page."
+    />
+    <title>Acoustic drone detection - live in your browser</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 12h2V7H1zm4 0h2V3H5zm4 0h2V5H9zm4 0h2V9h-2z' fill='%231f6fd1'/%3E%3C/svg%3E" />
+    <script>
+      // Pick the theme before first paint: ?theme=light|dark wins, else the OS.
+      (function () {
+        var q = new URLSearchParams(location.search).get("theme");
+        var dark = q ? q === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.classList.add(dark ? "dark" : "light");
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This demo needs JavaScript and WebAssembly; all processing runs locally.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

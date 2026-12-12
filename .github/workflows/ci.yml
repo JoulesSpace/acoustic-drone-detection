@@ -29,5 +29,45 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', '**/Cargo.toml') }}
           restore-keys: ${{ runner.os }}-cargo-
 
+      # Stdlib-only guard that the DADS subset sampler covers the whole stream
+      # (the stream is ordered by source block). Not in scripts/check.sh because
+      # the dev image has no python3.
+      - name: DADS sampler coverage and exclusion matcher tests
+        run: python3 -m unittest scripts/test_download_dads.py scripts/test_exclude_dads.py
+
+      # Recording-group bootstrap behind the DET bands (benchmarks/style.py);
+      # matplotlib pinned as in docker/Dockerfile.plot.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Plot bootstrap tests
+        run: python -m pip install --quiet matplotlib==3.9.2 && python -m unittest benchmarks/test_style_bootstrap.py
+
       - name: Check suite (folderinfo lint, fmt, clippy -D warnings, tests, no_std + riscv builds)
         run: bash scripts/check.sh
+
+  # The in-browser demo: wasm-bindgen glue, Vite build and the headless smoke
+  # test (Node loads the wasm and scores the example clips), so the page cannot
+  # rot between deploys. Mirrors `bash scripts/build-web.sh` minus Docker.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (pinned by rust-toolchain.toml, includes wasm32)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # Must match the `wasm-bindgen = "=..."` pin in crates/drone-wasm/Cargo.toml
+      - name: Install wasm-bindgen-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.100
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build wasm + page, run the smoke test
+        run: bash scripts/build-web.sh --no-docker

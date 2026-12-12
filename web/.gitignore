@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# wasm-bindgen output, produced by scripts/build-web.sh
+src/wasm/

@@ -1,0 +1,97 @@
+{
+  "synthetic": true,
+  "note": "All clips are synthetic, generated with the drone-synth CLI (crates/drone-synth, seeds and arguments per clip below). No recordings and no third-party datasets. 16 kHz, mono, 16-bit PCM, 4 s.",
+  "license": "AGPL-3.0-or-later, like the rest of the repository",
+  "clips": [
+    {
+      "id": "drone-near",
+      "file": "drone-near.wav",
+      "title": "Drone, loud",
+      "description": "Synthetic 4-rotor, 3-blade drone about 210 m away at 22 dB SNR over pink noise.",
+      "class": "drone",
+      "expected": "alarm",
+      "true_bpf_hz": 273.6,
+      "blades": 3,
+      "snr_db": 22.1,
+      "distance_m": 214,
+      "generator": {
+        "tool": "drone-synth generate",
+        "args": "--n 12 --seed 101 --classes drone --snr 18:24 --seconds 4",
+        "clip_index": 7,
+        "clip_seed": "14898645856193941543"
+      }
+    },
+    {
+      "id": "drone-far",
+      "file": "drone-far.wav",
+      "title": "Drone, faint",
+      "description": "Synthetic 4-rotor, 2-blade drone about 160 m away at 1 dB SNR over white noise.",
+      "class": "drone",
+      "expected": "alarm",
+      "true_bpf_hz": 190.0,
+      "blades": 2,
+      "snr_db": 1.1,
+      "distance_m": 160,
+      "generator": {
+        "tool": "drone-synth generate",
+        "args": "--n 12 --seed 202 --classes drone --snr 0:4 --seconds 4",
+        "clip_index": 0,
+        "clip_seed": "14106010826026407616"
+      }
+    },
+    {
+      "id": "fan",
+      "file": "fan.wav",
+      "title": "Fan",
+      "description": "Hard negative: synthetic 7-blade fan 10 m away. Also strongly harmonic, so the training-free rule raises a false alarm.",
+      "class": "fan",
+      "expected": "false alarm",
+      "true_bpf_hz": 141.9,
+      "blades": 7,
+      "snr_db": 21.4,
+      "distance_m": 10,
+      "generator": {
+        "tool": "drone-synth generate",
+        "args": "--n 6 --seed 303 --classes fan --snr 15:22 --seconds 4",
+        "clip_index": 0,
+        "clip_seed": "16721602387959134173"
+      }
+    },
+    {
+      "id": "lawnmower",
+      "file": "lawnmower.wav",
+      "title": "Lawnmower",
+      "description": "Hard negative: synthetic single-cylinder four-stroke engine about 40 m away at 14 dB SNR.",
+      "class": "lawnmower",
+      "expected": "no alarm",
+      "true_bpf_hz": null,
+      "blades": null,
+      "snr_db": 14.0,
+      "distance_m": 39,
+      "generator": {
+        "tool": "drone-synth generate",
+        "args": "--n 6 --seed 404 --classes generator,car,motorbike,lawnmower --snr 12:20 --seconds 4",
+        "clip_index": 3,
+        "clip_seed": "1855879268007196671"
+      }
+    },
+    {
+      "id": "background",
+      "file": "background.wav",
+      "title": "Background",
+      "description": "Synthetic broadband (white) ambient noise, no source.",
+      "class": "ambient",
+      "expected": "no alarm",
+      "true_bpf_hz": null,
+      "blades": null,
+      "snr_db": null,
+      "distance_m": null,
+      "generator": {
+        "tool": "drone-synth generate",
+        "args": "--n 6 --seed 505 --classes ambient --seconds 4",
+        "clip_index": 1,
+        "clip_seed": "5882480491047985529"
+      }
+    }
+  ]
+}

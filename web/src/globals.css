@@ -1,0 +1,210 @@
+@import "tailwindcss";
+
+/* Self-hosted fonts (no CDN request): IBM Plex Sans for UI, Plex Mono for numbers. */
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * "Lab notebook" tokens (see web/DESIGN.md). Light is the default; dark applies
+ * via the .dark class (set before first paint from prefers-color-scheme or
+ * ?theme=dark) and, without JS, via the media query.
+ * Series colours are the figure slots of benchmarks/style.py, unchanged.
+ */
+:root {
+  --background: #fbfaf7;
+  --foreground: #191919;
+  --card: #ffffff;
+  --card-foreground: #191919;
+  --popover: #ffffff;
+  --popover-foreground: #191919;
+  --muted: #f2f0eb;
+  --muted-foreground: #666666;
+  --border: #e2dfd8;
+  --input: #e2dfd8;
+  --primary: #1f6fd1;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f0eb;
+  --secondary-foreground: #191919;
+  --accent: #eef4fc;
+  --accent-foreground: #1f4f8f;
+  --destructive: #d93a3b;
+  --destructive-foreground: #ffffff;
+  --success: #138a36;
+  --warning: #c98a00;
+  --ring: #1f6fd1;
+  --radius: 0.375rem;
+
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --background: #121212;
+    --foreground: #efefef;
+    --card: #191919;
+    --card-foreground: #efefef;
+    --popover: #191919;
+    --popover-foreground: #efefef;
+    --muted: #222222;
+    --muted-foreground: #9c9c9c;
+    --border: #303030;
+    --input: #303030;
+    --primary: #4a95ef;
+    --primary-foreground: #0b1220;
+    --secondary: #222222;
+    --secondary-foreground: #efefef;
+    --accent: #1b2a3d;
+    --accent-foreground: #cfe2fb;
+    --destructive: #eb6263;
+    --destructive-foreground: #1a0606;
+    --success: #22b04a;
+    --warning: #d9a21b;
+    --ring: #4a95ef;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+  }
+}
+
+.dark {
+  --background: #121212;
+  --foreground: #efefef;
+  --card: #191919;
+  --card-foreground: #efefef;
+  --popover: #191919;
+  --popover-foreground: #efefef;
+  --muted: #222222;
+  --muted-foreground: #9c9c9c;
+  --border: #303030;
+  --input: #303030;
+  --primary: #4a95ef;
+  --primary-foreground: #0b1220;
+  --secondary: #222222;
+  --secondary-foreground: #efefef;
+  --accent: #1b2a3d;
+  --accent-foreground: #cfe2fb;
+  --destructive: #eb6263;
+  --destructive-foreground: #1a0606;
+  --success: #22b04a;
+  --warning: #d9a21b;
+  --ring: #4a95ef;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-ring: var(--ring);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "kern";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
+
+@layer components {
+  /* Small-caps section label, like a figure panel heading. */
+  .section-label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * Motion: feedback only. The meter eases toward each new value (ease-out,
+ * 160 ms, transform only), the alarm panel crossfades its colours. Nothing
+ * moves under prefers-reduced-motion.
+ */
+.meter-fill {
+  transition:
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 180ms ease-out;
+  will-change: transform;
+}
+.alarm-box {
+  transition:
+    background-color 180ms ease-out,
+    border-color 180ms ease-out,
+    color 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
