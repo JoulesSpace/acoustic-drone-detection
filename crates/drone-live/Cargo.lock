@@ -288,7 +288,7 @@ checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
 name = "drone-bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "drone-detect",
@@ -300,14 +300,14 @@ dependencies = [
 
 [[package]]
 name = "drone-detect"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "drone-dsp",
 ]
 
 [[package]]
 name = "drone-dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libm",
  "microfft",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "drone-live"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "cpal",

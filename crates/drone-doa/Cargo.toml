@@ -1,6 +1,6 @@
 [package]
 name = "drone-doa"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Acoustic Direction-of-Arrival (DoA) estimation for a drone source: ULA geometry, GCC-PHAT TDOA, azimuth estimation, a propagation simulator, and a benchmark."

@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 - **In-browser live demo** (`web/`, `crates/drone-wasm`): a static page that
   runs the training-free `drone-edge` detector as WebAssembly on the microphone
@@ -42,6 +44,49 @@ follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
 - **GPU experiment** (`embeddings/`, compose service `embed`): frozen pretrained
   audio encoders + logistic head on the same protocols; optional candle `cuda`
   feature for `drone-cnn`.
+- **Detection range** (`drone-range::link_budget`, `range-study`): a `no_std`
+  acoustic link budget (ISO 9613-1 absorption, ambient / self / wind noise,
+  geometry-based array gain) that turns measured `Pd(SNR)` curves into
+  detection probability vs distance per environment and hardware tier, with
+  quantified range levers. Write-up: `docs/detection-range.md`.
+- **Synthetic audio** (`drone-synth`): a deterministic, seeded generator of
+  multirotor drone audio (per-rotor emitters with RPM offsets, manoeuvre split,
+  wander and jitter; blade-pass harmonic stack, motor tones, BPF-modulated
+  broadband) and procedural hard negatives (fans, pumps, four-stroke engines,
+  mic wind), propagated to arbitrary mic arrays with a retarded-time Doppler
+  solve, band-limited fractional delay, ISO 9613-1 absorption, and a rigid or
+  Delany-Bazley image-source ground. Mixes independent ambient noise per mic
+  at a target SNR and writes WAV plus `manifest.jsonl` with exact labels. For
+  augmentation and stress tests; not validated against real recordings yet.
+- **Project infrastructure:** GitHub Actions CI with Rust pinned via
+  `rust-toolchain.toml`, Makefile wrappers, CONTRIBUTING.md, CITATION.cff,
+  DATA_SOURCES.md and this changelog.
+
+### Changed
+- Evaluation is grouped by source recording (splits, bootstrap CIs and DET
+  bands), and held-out results are reported as the median and range over
+  several training seeds.
+- The held-out unseen-drone test is replaced by the public `heldoutdas`
+  (DroneAudioSet, both classes outside DADS) plus the generic `heldout-local`.
+- Plots moved to one shared style; ROC is folded into DET, and the old
+  PR / cost-quality / metrics-bar PNGs are replaced by light and dark SVGs.
+- Range ceilings are described as assumptions of the link budget, not
+  measured results.
+
+### Results
+- **Held-out head-to-head:** the upstream mel-CNN baseline (`drone-cnn`) runs
+  the same `heldoutdas` protocol as the detectors, over the same training
+  seeds; current numbers are in the README.
+
+### Fixed
+- `drone-range`: the clip simulator uses ISO 9613-1 air absorption.
+- `drone-doa`: dropped an unused `drone-dsp` dependency.
+- Scripts are checked out with LF endings, so they run in Linux containers
+  from Windows checkouts; CI installs the ALSA headers it needs.
+
+## [0.1.0] - 2026-06-02
+
+### Added
 - **DSP backbone** (`drone-dsp`): `no_std` Hann windowing, real FFT (`microfft`),
   magnitude spectrum, and spectral features; float math via `libm` so it builds
   bare-metal.
@@ -58,20 +103,6 @@ follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
   fusion.
 - **Range** (`drone-range`): distance estimation with an air-absorption tilt
   feature (`no_std` core).
-- **Detection range** (`drone-range::link_budget`, `range-study`): a `no_std`
-  acoustic link budget (ISO 9613-1 absorption, ambient / self / wind noise,
-  geometry-based array gain) that turns measured `Pd(SNR)` curves into
-  detection probability vs distance per environment and hardware tier, with
-  quantified range levers. Write-up: `docs/detection-range.md`.
-- **Synthetic audio** (`drone-synth`): a deterministic, seeded generator of
-  multirotor drone audio (per-rotor emitters with RPM offsets, manoeuvre split,
-  wander and jitter; blade-pass harmonic stack, motor tones, BPF-modulated
-  broadband) and procedural hard negatives (fans, pumps, four-stroke engines,
-  mic wind), propagated to arbitrary mic arrays with a retarded-time Doppler
-  solve, band-limited fractional delay, ISO 9613-1 absorption, and a rigid or
-  Delany-Bazley image-source ground. Mixes independent ambient noise per mic
-  at a target SNR and writes WAV plus `manifest.jsonl` with exact labels. For
-  augmentation and stress tests; not validated against real recordings yet.
 - **Blind source separation** (`drone-bss`): FastICA for multi-UAV / ego-noise,
   with detection-rescue on masked scenes.
 - **Edge** (`drone-edge`, `drone-firmware`, `drone-mobile`, `drone-live`):
@@ -82,8 +113,7 @@ follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
   head-to-head against the classical detectors.
 - **Tooling:** Docker-first workflow (runtime / dev / bench / plot / data
   services), `scripts/check.sh` correctness oracle, `.folderinfo` lint, signal-
-  chain infographic, benchmark plots (ROC, PR, cost-vs-quality, robustness),
-  GitHub Actions CI, Makefile, CITATION.cff, CONTRIBUTING.md, DATA_SOURCES.md.
+  chain infographic, benchmark plots (ROC, PR, cost-vs-quality, robustness).
 
 ### Results
 - **Detection (in-distribution, DADS subset):** `feature_fusion` reaches F1 1.000
@@ -91,9 +121,6 @@ follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
   real-time. These numbers are optimistic (likely recording-level leakage on a
   random clip split); the trustworthy cross-dataset / hard-negative evaluations
   are the stated priority.
-- **Held-out head-to-head:** the upstream mel-CNN baseline (`drone-cnn`) runs
-  the same `heldoutdas` protocol as the detectors, over the same training
-  seeds; current numbers are in the README.
 - **Direction of arrival:** RMSE 0.88 deg at 20 dB (4-mic ULA, simulated),
   2.8 deg at 10 dB.
 - **Blade-pass frequency:** synthetic f0 MAE ~1 Hz, 0% octave error; real DADS

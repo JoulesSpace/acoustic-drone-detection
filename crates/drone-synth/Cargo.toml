@@ -1,6 +1,6 @@
 [package]
 name = "drone-synth"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Deterministic, seeded synthetic audio for multirotor drones and confusable non-drone sounds (fans, pumps, engines, wind), propagated to a microphone array with Doppler, spreading, ISO 9613-1 absorption and ground reflection, with exact JSON labels."

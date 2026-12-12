@@ -1,6 +1,6 @@
 [package]
 name = "drone-wasm"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "wasm-bindgen wrapper over the training-free drone-edge detector for the in-browser live demo: resampling, framing, alarm hysteresis and a blade-pass estimate."

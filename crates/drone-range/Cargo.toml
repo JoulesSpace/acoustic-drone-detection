@@ -1,6 +1,6 @@
 [package]
 name = "drone-range"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Acoustic distance (range) estimation for a drone source: air-absorption / spectral-tilt features, ridge regression (metres) and multinomial-logistic range bins, validated on a physics range simulator with a level-only-vs-tilt ablation."

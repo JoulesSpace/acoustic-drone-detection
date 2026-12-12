@@ -1,6 +1,6 @@
 [package]
 name = "drone-mobile"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "C ABI / JNI-friendly FFI wrapper around the drone-edge detector, for Android/iOS (cargo-ndk) integration."

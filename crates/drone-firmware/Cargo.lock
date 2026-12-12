@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "drone-dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libm",
  "microfft",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "drone-edge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "drone-dsp",
  "libm",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "drone-firmware"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "drone-dsp",
  "drone-edge",

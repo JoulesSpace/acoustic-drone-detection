@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "drone-bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "drone-detect",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "drone-cnn"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -317,14 +317,14 @@ dependencies = [
 
 [[package]]
 name = "drone-detect"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "drone-dsp",
 ]
 
 [[package]]
 name = "drone-dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libm",
  "microfft",

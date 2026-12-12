@@ -1,6 +1,6 @@
 [package]
 name = "drone-id"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Multiclass drone-TYPE identification: MFCC features + softmax logistic regression, benchmarked with per-class metrics and a confusion matrix. The recognition head alongside the binary detection head."

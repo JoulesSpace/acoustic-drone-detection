@@ -1,6 +1,6 @@
 [package]
 name = "drone-edge"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "no_std, training-free drone detector over a single frame, built to lower onto esp32-class MCUs (riscv32 / Cortex-M)."
