@@ -1,0 +1,532 @@
+{
+ "_fixture": true,
+ "_source": "FIXTURE for plot development only. Numbers transcribed from agent-memory/notes/suite-results.md; fields not in the note (incl. every *_ci) are placeholders. Never quote as a result.",
+ "dataset": "fixture",
+ "native_sample_rate": 16000,
+ "frame_size": 1024,
+ "detectors": [
+  "mfcc_lr",
+  "feature_fusion",
+  "spectral_gate",
+  "hps",
+  "band_ratio"
+ ],
+ "rates": [
+  8000,
+  11025,
+  16000,
+  22050,
+  44100
+ ],
+ "bits": [
+  16,
+  12,
+  8,
+  6,
+  4
+ ],
+ "rate_sweep": [
+  {
+   "rate_hz": 8000,
+   "bin_hz": 7.8125,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.995,
+   "roc_auc_ci": [
+    0.983,
+    1
+   ]
+  },
+  {
+   "rate_hz": 11025,
+   "bin_hz": 10.7666015625,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.997,
+   "roc_auc_ci": [
+    0.985,
+    1
+   ]
+  },
+  {
+   "rate_hz": 16000,
+   "bin_hz": 15.625,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.998,
+   "roc_auc_ci": [
+    0.986,
+    1
+   ]
+  },
+  {
+   "rate_hz": 22050,
+   "bin_hz": 21.533203125,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.998,
+   "roc_auc_ci": [
+    0.986,
+    1
+   ]
+  },
+  {
+   "rate_hz": 44100,
+   "bin_hz": 43.06640625,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.997,
+   "roc_auc_ci": [
+    0.985,
+    1
+   ]
+  },
+  {
+   "rate_hz": 8000,
+   "bin_hz": 7.8125,
+   "detector": "feature_fusion",
+   "roc_auc": 0.998,
+   "roc_auc_ci": [
+    0.986,
+    1
+   ]
+  },
+  {
+   "rate_hz": 11025,
+   "bin_hz": 10.7666015625,
+   "detector": "feature_fusion",
+   "roc_auc": 0.999,
+   "roc_auc_ci": [
+    0.987,
+    1
+   ]
+  },
+  {
+   "rate_hz": 16000,
+   "bin_hz": 15.625,
+   "detector": "feature_fusion",
+   "roc_auc": 1.0,
+   "roc_auc_ci": [
+    0.988,
+    1
+   ]
+  },
+  {
+   "rate_hz": 22050,
+   "bin_hz": 21.533203125,
+   "detector": "feature_fusion",
+   "roc_auc": 0.999,
+   "roc_auc_ci": [
+    0.987,
+    1
+   ]
+  },
+  {
+   "rate_hz": 44100,
+   "bin_hz": 43.06640625,
+   "detector": "feature_fusion",
+   "roc_auc": 0.999,
+   "roc_auc_ci": [
+    0.987,
+    1
+   ]
+  },
+  {
+   "rate_hz": 8000,
+   "bin_hz": 7.8125,
+   "detector": "spectral_gate",
+   "roc_auc": 0.985,
+   "roc_auc_ci": [
+    0.973,
+    0.993
+   ]
+  },
+  {
+   "rate_hz": 11025,
+   "bin_hz": 10.7666015625,
+   "detector": "spectral_gate",
+   "roc_auc": 0.99,
+   "roc_auc_ci": [
+    0.978,
+    0.998
+   ]
+  },
+  {
+   "rate_hz": 16000,
+   "bin_hz": 15.625,
+   "detector": "spectral_gate",
+   "roc_auc": 0.992,
+   "roc_auc_ci": [
+    0.98,
+    1.0
+   ]
+  },
+  {
+   "rate_hz": 22050,
+   "bin_hz": 21.533203125,
+   "detector": "spectral_gate",
+   "roc_auc": 0.99,
+   "roc_auc_ci": [
+    0.978,
+    0.998
+   ]
+  },
+  {
+   "rate_hz": 44100,
+   "bin_hz": 43.06640625,
+   "detector": "spectral_gate",
+   "roc_auc": 0.989,
+   "roc_auc_ci": [
+    0.977,
+    0.997
+   ]
+  },
+  {
+   "rate_hz": 8000,
+   "bin_hz": 7.8125,
+   "detector": "hps",
+   "roc_auc": 0.95,
+   "roc_auc_ci": [
+    0.938,
+    0.958
+   ]
+  },
+  {
+   "rate_hz": 11025,
+   "bin_hz": 10.7666015625,
+   "detector": "hps",
+   "roc_auc": 0.97,
+   "roc_auc_ci": [
+    0.958,
+    0.978
+   ]
+  },
+  {
+   "rate_hz": 16000,
+   "bin_hz": 15.625,
+   "detector": "hps",
+   "roc_auc": 0.992,
+   "roc_auc_ci": [
+    0.98,
+    1.0
+   ]
+  },
+  {
+   "rate_hz": 22050,
+   "bin_hz": 21.533203125,
+   "detector": "hps",
+   "roc_auc": 0.96,
+   "roc_auc_ci": [
+    0.948,
+    0.968
+   ]
+  },
+  {
+   "rate_hz": 44100,
+   "bin_hz": 43.06640625,
+   "detector": "hps",
+   "roc_auc": 0.91,
+   "roc_auc_ci": [
+    0.898,
+    0.918
+   ]
+  },
+  {
+   "rate_hz": 8000,
+   "bin_hz": 7.8125,
+   "detector": "band_ratio",
+   "roc_auc": 0.9,
+   "roc_auc_ci": [
+    0.888,
+    0.908
+   ]
+  },
+  {
+   "rate_hz": 11025,
+   "bin_hz": 10.7666015625,
+   "detector": "band_ratio",
+   "roc_auc": 0.92,
+   "roc_auc_ci": [
+    0.908,
+    0.928
+   ]
+  },
+  {
+   "rate_hz": 16000,
+   "bin_hz": 15.625,
+   "detector": "band_ratio",
+   "roc_auc": 0.938,
+   "roc_auc_ci": [
+    0.926,
+    0.946
+   ]
+  },
+  {
+   "rate_hz": 22050,
+   "bin_hz": 21.533203125,
+   "detector": "band_ratio",
+   "roc_auc": 0.91,
+   "roc_auc_ci": [
+    0.898,
+    0.918
+   ]
+  },
+  {
+   "rate_hz": 44100,
+   "bin_hz": 43.06640625,
+   "detector": "band_ratio",
+   "roc_auc": 0.87,
+   "roc_auc_ci": [
+    0.858,
+    0.878
+   ]
+  }
+ ],
+ "bit_sweep": [
+  {
+   "bits": 16,
+   "levels": 32768,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.998,
+   "roc_auc_ci": [
+    0.986,
+    1
+   ]
+  },
+  {
+   "bits": 12,
+   "levels": 2048,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.998,
+   "roc_auc_ci": [
+    0.986,
+    1
+   ]
+  },
+  {
+   "bits": 8,
+   "levels": 128,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.997,
+   "roc_auc_ci": [
+    0.985,
+    1
+   ]
+  },
+  {
+   "bits": 6,
+   "levels": 32,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.996,
+   "roc_auc_ci": [
+    0.984,
+    1
+   ]
+  },
+  {
+   "bits": 4,
+   "levels": 8,
+   "detector": "mfcc_lr",
+   "roc_auc": 0.993,
+   "roc_auc_ci": [
+    0.981,
+    1
+   ]
+  },
+  {
+   "bits": 16,
+   "levels": 32768,
+   "detector": "feature_fusion",
+   "roc_auc": 1.0,
+   "roc_auc_ci": [
+    0.988,
+    1
+   ]
+  },
+  {
+   "bits": 12,
+   "levels": 2048,
+   "detector": "feature_fusion",
+   "roc_auc": 1.0,
+   "roc_auc_ci": [
+    0.988,
+    1
+   ]
+  },
+  {
+   "bits": 8,
+   "levels": 128,
+   "detector": "feature_fusion",
+   "roc_auc": 0.999,
+   "roc_auc_ci": [
+    0.987,
+    1
+   ]
+  },
+  {
+   "bits": 6,
+   "levels": 32,
+   "detector": "feature_fusion",
+   "roc_auc": 0.998,
+   "roc_auc_ci": [
+    0.986,
+    1
+   ]
+  },
+  {
+   "bits": 4,
+   "levels": 8,
+   "detector": "feature_fusion",
+   "roc_auc": 0.996,
+   "roc_auc_ci": [
+    0.984,
+    1
+   ]
+  },
+  {
+   "bits": 16,
+   "levels": 32768,
+   "detector": "spectral_gate",
+   "roc_auc": 0.992,
+   "roc_auc_ci": [
+    0.98,
+    1.0
+   ]
+  },
+  {
+   "bits": 12,
+   "levels": 2048,
+   "detector": "spectral_gate",
+   "roc_auc": 0.992,
+   "roc_auc_ci": [
+    0.98,
+    1.0
+   ]
+  },
+  {
+   "bits": 8,
+   "levels": 128,
+   "detector": "spectral_gate",
+   "roc_auc": 0.99,
+   "roc_auc_ci": [
+    0.978,
+    0.998
+   ]
+  },
+  {
+   "bits": 6,
+   "levels": 32,
+   "detector": "spectral_gate",
+   "roc_auc": 0.988,
+   "roc_auc_ci": [
+    0.976,
+    0.996
+   ]
+  },
+  {
+   "bits": 4,
+   "levels": 8,
+   "detector": "spectral_gate",
+   "roc_auc": 0.985,
+   "roc_auc_ci": [
+    0.973,
+    0.993
+   ]
+  },
+  {
+   "bits": 16,
+   "levels": 32768,
+   "detector": "hps",
+   "roc_auc": 0.992,
+   "roc_auc_ci": [
+    0.98,
+    1.0
+   ]
+  },
+  {
+   "bits": 12,
+   "levels": 2048,
+   "detector": "hps",
+   "roc_auc": 0.99,
+   "roc_auc_ci": [
+    0.978,
+    0.998
+   ]
+  },
+  {
+   "bits": 8,
+   "levels": 128,
+   "detector": "hps",
+   "roc_auc": 0.985,
+   "roc_auc_ci": [
+    0.973,
+    0.993
+   ]
+  },
+  {
+   "bits": 6,
+   "levels": 32,
+   "detector": "hps",
+   "roc_auc": 0.975,
+   "roc_auc_ci": [
+    0.963,
+    0.983
+   ]
+  },
+  {
+   "bits": 4,
+   "levels": 8,
+   "detector": "hps",
+   "roc_auc": 0.96,
+   "roc_auc_ci": [
+    0.948,
+    0.968
+   ]
+  },
+  {
+   "bits": 16,
+   "levels": 32768,
+   "detector": "band_ratio",
+   "roc_auc": 0.938,
+   "roc_auc_ci": [
+    0.926,
+    0.946
+   ]
+  },
+  {
+   "bits": 12,
+   "levels": 2048,
+   "detector": "band_ratio",
+   "roc_auc": 0.937,
+   "roc_auc_ci": [
+    0.925,
+    0.945
+   ]
+  },
+  {
+   "bits": 8,
+   "levels": 128,
+   "detector": "band_ratio",
+   "roc_auc": 0.935,
+   "roc_auc_ci": [
+    0.923,
+    0.943
+   ]
+  },
+  {
+   "bits": 6,
+   "levels": 32,
+   "detector": "band_ratio",
+   "roc_auc": 0.93,
+   "roc_auc_ci": [
+    0.918,
+    0.938
+   ]
+  },
+  {
+   "bits": 4,
+   "levels": 8,
+   "detector": "band_ratio",
+   "roc_auc": 0.925,
+   "roc_auc_ci": [
+    0.913,
+    0.933
+   ]
+  }
+ ]
+}

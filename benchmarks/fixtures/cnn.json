@@ -1,0 +1,18 @@
+{
+ "_fixture": true,
+ "_source": "FIXTURE for plot development only. Every number is an invented placeholder chosen to exercise the plot layout; never quote as a result.",
+ "description": "fixture",
+ "model": "mel-CNN",
+ "in_distribution": {
+  "roc_auc": 0.99,
+  "f1_best": 0.97
+ },
+ "heldoutdas": {
+  "roc_auc": 0.55,
+  "recall_fixed": 0.12,
+  "fpr_fixed": 0.08,
+  "recall_calibrated": 0.2,
+  "fpr_calibrated": 0.14
+ },
+ "verdict": "fixture"
+}

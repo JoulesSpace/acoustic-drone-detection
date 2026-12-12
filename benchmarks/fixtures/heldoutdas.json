@@ -1,0 +1,254 @@
+{
+ "_fixture": true,
+ "_source": "FIXTURE for plot development only. Every number is an invented placeholder chosen to exercise the plot layout; never quote as a result.",
+ "description": "fixture",
+ "fixed_threshold": 0.5,
+ "n_test": 600,
+ "n_test_pos": 400,
+ "n_test_neg": 200,
+ "n_test_recordings": 60,
+ "positives_held_out": true,
+ "negatives_held_out": true,
+ "approaches": [
+  {
+   "approach": "hps",
+   "description": "",
+   "roc_auc": 0.71,
+   "recall_fixed": 0.58,
+   "fpr_fixed": 0.31,
+   "recall_calibrated": 0.44,
+   "fpr_calibrated": 0.18,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.62,
+     "hi": 0.79
+    },
+    "recall": {
+     "lo": 0.49999999999999994,
+     "hi": 0.6599999999999999
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.36,
+     "hi": 0.52
+    }
+   }
+  },
+  {
+   "approach": "fusion",
+   "description": "",
+   "roc_auc": 0.66,
+   "recall_fixed": 0.22,
+   "fpr_fixed": 0.09,
+   "recall_calibrated": 0.51,
+   "fpr_calibrated": 0.27,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.57,
+     "hi": 0.74
+    },
+    "recall": {
+     "lo": 0.14,
+     "hi": 0.3
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.43,
+     "hi": 0.59
+    }
+   }
+  },
+  {
+   "approach": "mfcc_lr",
+   "description": "",
+   "roc_auc": 0.61,
+   "recall_fixed": 0.35,
+   "fpr_fixed": 0.21,
+   "recall_calibrated": 0.4,
+   "fpr_calibrated": 0.25,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.52,
+     "hi": 0.7
+    },
+    "recall": {
+     "lo": 0.26999999999999996,
+     "hi": 0.43
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.32,
+     "hi": 0.48000000000000004
+    }
+   }
+  },
+  {
+   "approach": "feature_fusion",
+   "description": "",
+   "roc_auc": 0.64,
+   "recall_fixed": 0.18,
+   "fpr_fixed": 0.06,
+   "recall_calibrated": 0.47,
+   "fpr_calibrated": 0.3,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.55,
+     "hi": 0.72
+    },
+    "recall": {
+     "lo": 0.09999999999999999,
+     "hi": 0.26
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.38999999999999996,
+     "hi": 0.5499999999999999
+    }
+   }
+  },
+  {
+   "approach": "physics_fused",
+   "description": "",
+   "roc_auc": 0.59,
+   "recall_fixed": 0.05,
+   "fpr_fixed": 0.02,
+   "recall_calibrated": 0.33,
+   "fpr_calibrated": 0.15,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.5,
+     "hi": 0.68
+    },
+    "recall": {
+     "lo": 0.0,
+     "hi": 0.13
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.25,
+     "hi": 0.41000000000000003
+    }
+   }
+  },
+  {
+   "approach": "envelope_periodicity",
+   "description": "",
+   "roc_auc": 0.68,
+   "recall_fixed": 0.49,
+   "fpr_fixed": 0.28,
+   "recall_calibrated": 0.52,
+   "fpr_calibrated": 0.33,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.6,
+     "hi": 0.76
+    },
+    "recall": {
+     "lo": 0.41,
+     "hi": 0.57
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.44,
+     "hi": 0.6
+    }
+   }
+  },
+  {
+   "approach": "sentry",
+   "description": "",
+   "roc_auc": 0.69,
+   "recall_fixed": 0.83,
+   "fpr_fixed": 0.62,
+   "recall_calibrated": 0.71,
+   "fpr_calibrated": 0.45,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.61,
+     "hi": 0.77
+    },
+    "recall": {
+     "lo": 0.75,
+     "hi": 0.9099999999999999
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.63,
+     "hi": 0.7899999999999999
+    }
+   }
+  },
+  {
+   "approach": "template",
+   "description": "",
+   "roc_auc": 0.52,
+   "recall_fixed": 1.0,
+   "fpr_fixed": 0.97,
+   "recall_calibrated": 1.0,
+   "fpr_calibrated": 0.98,
+   "ci": {
+    "level": 0.95,
+    "unit": "recording",
+    "threshold": 0.5,
+    "roc_auc": {
+     "lo": 0.44,
+     "hi": 0.6
+    },
+    "recall": {
+     "lo": 0.92,
+     "hi": 1.0
+    }
+   },
+   "ci_calibrated": {
+    "level": 0.95,
+    "unit": "recording",
+    "recall": {
+     "lo": 0.92,
+     "hi": 1.0
+    }
+   }
+  }
+ ]
+}
