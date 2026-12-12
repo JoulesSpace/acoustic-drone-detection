@@ -1,0 +1,38 @@
+[package]
+name = "drone-synth"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Deterministic, seeded synthetic audio for multirotor drones and confusable non-drone sounds (fans, pumps, engines, wind), propagated to a microphone array with Doppler, spreading, ISO 9613-1 absorption and ground reflection, with exact JSON labels."
+repository = "https://github.com/JoulesSpace/acoustic-drone-detection"
+
+# The generator core (sources, propagation, mixing, labels) is `no_std` + `alloc`
+# with all float math through `libm`, like the other DSP crates, so the same
+# code path is bit-reproducible on every host. Only the `drone-synth` CLI
+# (WAV I/O, JSONL manifest, background folder) needs `std`.
+
+[features]
+default = ["std"]
+std = ["dep:serde", "dep:serde_json", "dep:clap", "dep:hound", "drone-range/std"]
+
+[[bin]]
+name = "drone-synth"
+path = "src/bin/drone-synth.rs"
+required-features = ["std"]
+
+[dependencies]
+libm = "0.2"
+# ISO 9613-1 air absorption (`link_budget::Atmosphere`, `sim::AbsorptionModel`)
+# is reused from drone-range rather than duplicated. Its no_std core is light.
+drone-range = { path = "../drone-range", default-features = false }
+
+# Host-only, behind the `std` feature.
+serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
+serde_json = { version = "1", optional = true }
+clap = { version = "4", features = ["derive"], optional = true }
+hound = { version = "3.5", optional = true }
+
+# The physics tests render hundreds of clips; unoptimised float code makes that
+# needlessly slow.
+[profile.test]
+opt-level = 2
