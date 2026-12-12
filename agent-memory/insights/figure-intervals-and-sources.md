@@ -26,11 +26,10 @@ tags: [plots, evaluation, uncertainty, gotcha]
   `readme_tables.py` and `honest_gap` show the median with the seed range
   (`style.seed_runs` / `seed_spread`). `heldoutdas.json` / `cnn.json` stay a copy
   of the first seed for single-run readers (calibration, pareto, infographic).
-- **`pareto.json` and `ratesweep.json` can lag behind.** Both were last run on an
-  older clip-level split (commit dae11ac). `pareto.py` therefore takes the
-  in-distribution AUC from the per-approach JSON (README split) and uses
-  `pareto.json` only for latency and tier; `ratesweep.py` flags a clip-level
-  split in its subtitle. Re-run both bins to remove the caveat.
+- **`pareto.json` and `ratesweep.json` come from their own bins.** `pareto.py`
+  takes the in-distribution AUC from the per-approach JSON (README split) and
+  uses `pareto.json` only for latency and tier; `ratesweep.py` flags in its
+  subtitle when its result came from a clip-level split.
 - **Overlapping marks hide data.** In `honest_gap` the in-distribution ring is
   drawn large and on top, because `hps` scores the same in- and out of
   distribution and the filled dot used to cover it.

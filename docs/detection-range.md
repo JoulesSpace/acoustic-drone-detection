@@ -84,7 +84,7 @@ the drone's power is*, and looks the detector curve up at that SNR.
 
 | curve | what it is | Pd 0.5 reached at |
 |---|---|---|
-| `ref_strict` | reference, about 5 % FPR, ceiling 0.72 = assumed stand-alone recall ceiling on unseen drone models | about -5.5 dB |
+| `ref_strict` | reference, about 5 % FPR, ceiling 0.72 = assumed recall ceiling of a stand-alone detector | about -5.5 dB |
 | `ref_cueing` | reference, about 20 % FPR, ceiling 0.87 = assumed recall ceiling of a recall-first ensemble | about -11 dB |
 | `ref_tonal_bound` | **bound**, not a detector we have: near-ideal blade-pass comb detector | about -22 dB |
 | `<approach>@strict`, `<approach>@cue` | measured: TPR at FPR <= 5 % / 20 % from `benchmarks/results/snr_*/` | e.g. `hps` about -13 / -15 dB on synthetic clips |

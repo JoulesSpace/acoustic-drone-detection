@@ -16,11 +16,8 @@ _Supersedes [completion wave](2026-06-02-completion-wave.md). Numbers are in
 - A held-out test on a local set of unseen drone models (now the generic
   `heldout-local` bin, which takes any local folder with one sub-folder per
   drone model), run head-to-head with the CNN.
-- The finding at the time: the CNN's perfect in-distribution score dropped far
-  more out of domain than the physics detectors (`hps`, `sentry`), which kept
-  ranking unseen drones well above chance. Those numbers came from a local set
-  and are not published; the public held-out test is now `heldoutdas`
-  (DroneAudioSet, both classes outside DADS).
+- The public held-out test is now `heldoutdas` (DroneAudioSet, both classes
+  outside DADS); its results are in the README.
 
 ## What this licenses us to claim (honestly, with evidence)
 - **Most advanced OSS acoustic drone detector** - engineering breadth (13 crates,

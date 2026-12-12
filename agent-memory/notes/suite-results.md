@@ -67,12 +67,9 @@ negatives (inside DADS, so recall per model is the clean metric there). Current
 `heldoutdas` numbers live in the README, generated from the result JSON by
 `scripts/readme_tables.py`; do not copy them here by hand.
 
-An earlier run on a local set of unseen drone models (not published) showed:
-ranking transfers far better than DADS-tuned thresholds; `hps` was the most
-robust single detector, `physics_fused` did not lead there;
-the **`sentry`** recall-first ensemble (soft-OR of hps + envelope +
-feature_fusion + mfcc_lr, calibrated on a DADS slice) raised recall at 0.5 at the
-cost of more false alarms (soft-OR saturation hurts its very-low-FPR points).
+The **`sentry`** recall-first ensemble is a soft-OR of hps + envelope +
+feature_fusion + mfcc_lr, calibrated on a DADS slice; soft-OR saturation limits
+its very-low-FPR points.
 
 ## ⭐⭐⭐ Head-to-head vs the upstream SOTA CNN (`drone-cnn`)
 We implemented a faithful published-style **mel-spectrogram CNN** (candle, the

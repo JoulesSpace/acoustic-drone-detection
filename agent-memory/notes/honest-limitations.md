@@ -27,11 +27,7 @@ The held-out tests are now:
 - **`heldout-local`** (generic option): any local recordings of unseen drone
   models, one sub-folder per model, with ESC-50 negatives (inside DADS, so its
   ROC-AUC is indicative and recall per model is the headline).
-An earlier run on a local set of unseen drone models showed the pattern that
-motivated this: ranking transfers better than DADS-tuned thresholds, `hps` was
-the most robust physics detector, and the upstream mel-CNN (`drone-cnn`) fell
-much further from its perfect in-distribution score than the physics detectors.
-Those numbers are not published; quote only `heldoutdas` results.
+Quote only `heldoutdas` results for held-out claims.
 
 ## Update (v0.4): which first-pass gaps are now CLOSED
 The list below was the *first-pass* assessment. Since then, built + committed:

@@ -91,9 +91,9 @@ follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
   real-time. These numbers are optimistic (likely recording-level leakage on a
   random clip split); the trustworthy cross-dataset / hard-negative evaluations
   are the stated priority.
-- **Held-out head-to-head:** the upstream mel-CNN baseline (`drone-cnn`) is
-  perfect in-distribution and drops much further on held-out data than the
-  physics detectors; current `heldoutdas` numbers are in the README.
+- **Held-out head-to-head:** the upstream mel-CNN baseline (`drone-cnn`) runs
+  the same `heldoutdas` protocol as the detectors, over the same training
+  seeds; current numbers are in the README.
 - **Direction of arrival:** RMSE 0.88 deg at 20 dB (4-mic ULA, simulated),
   2.8 deg at 10 dB.
 - **Blade-pass frequency:** synthetic f0 MAE ~1 Hz, 0% octave error; real DADS

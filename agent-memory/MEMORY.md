@@ -33,7 +33,7 @@ How this store is organized and maintained: [README.md](README.md).
 - [Integration gotchas for agent-built crates](insights/agent-crate-integration-gotchas.md) - stray benchmarks/, check.sh, clap negatives
 - [CI needs ALSA headers and a pinned toolchain](insights/ci-alsa-and-pinned-toolchain.md) - why CI failed while Docker passed; bump `rust-toolchain.toml` with the Dockerfiles
 - [DADS is a merge superset](insights/dads-is-a-merge-superset.md) - held-out tests must avoid its members (ESC-50/DREGON/...)
-- [Benchmark figures: which interval, which source](insights/figure-intervals-and-sources.md) - run CIs first, DET intervals by recording group (`g` per score), held-out results over training seeds, stale pareto/ratesweep runs
+- [Benchmark figures: which interval, which source](insights/figure-intervals-and-sources.md) - run CIs first, DET intervals by recording group (`g` per score), held-out results over training seeds, pareto/ratesweep sources
 - [Browser resampling tilts the drone-edge score](insights/browser-resampling-tilts-the-score.md) - examples use a 16 kHz AudioContext; narrow-transition resampler for the mic
 
 ## 📚 Reference (external research)
